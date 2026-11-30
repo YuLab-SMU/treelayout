@@ -1,5 +1,6 @@
-# treelayout 0.1.0.004
+# treelayout 0.1.1
 
++ `tree_layout()` and the unrooted/equal-angle layouts build the node table from the `phylo` when the tree class has no `tidytree::as_tibble()` method; `phylo4` (and `phylog`, `igraph`) used to fail with "cannot coerce class 'phylo4' to a data.frame", which broke `ggtree()` on a `phylo4` object (2026-11-30)
 + `calculate_angle()` stays within one turn after `scaleClade()` shifts `y`; it used to pass 360 and send tip labels to the wrong side (2026-10-27, ggtree#647)
 + remove quadratic paths that made deep trees slow in `getYcoord()`, `getXcoord_no_length()`, `getXcoord2()`, `re_assign_ycoord_df()`, the `yscale` helpers and `slanted`: one post-order pass instead of one level per iteration, 1600 ladder tips from 17.7 s to 0.035 s (2026-10-27)
 + `layout = "unrooted"` runs the daylight method; it fell through to the rectangular branch and returned its coordinates while reporting `"unrooted"` (2026-10-27, ggtree#568)

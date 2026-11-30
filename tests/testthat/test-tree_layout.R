@@ -52,6 +52,19 @@ test_that("treedata annotations are carried through", {
     expect_true("value" %in% names(res))
 })
 
+test_that("a tree class without an as_tibble() method uses the phylo table", {
+    ## phylo4, phylog, igraph and friends have as.phylo() methods but no
+    ## tidytree::as_tibble() method. as_tibble() on such a model used to
+    ## reach as_tibble.default() and fail with "cannot coerce class 'phylo4'
+    ## to a data.frame", which broke ggtree() on a phylo4 object.
+    tr <- ape::rtree(5)
+    no_method <- structure(list(), class = "treelayout_fake_tree")
+    expect_equal(treelayout:::node_table_from(no_method, tr),
+                 tidytree::as_tibble(tr))
+    ## phylo and treedata keep coming from `model`, which carries annotations
+    expect_equal(treelayout:::node_table_from(tr, tr), tidytree::as_tibble(tr))
+})
+
 test_that("get_layout reads the layout name", {
     tr <- ape::rtree(6)
     res <- tree_layout(tr, layout = "circular")

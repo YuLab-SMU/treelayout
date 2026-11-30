@@ -97,14 +97,17 @@ tree_layout <- function(model, data = NULL,
         model <- stats::as.hclust(model)
     }
     ## `x` is the phylo used for geometry; `model` keeps any annotations, so
-    ## as_tibble() is called on `model` unless it is an hclust, which has no
-    ## tidytree method and whose node table comes from `x`
+    ## the node table comes from `model` when tidytree has an as_tibble()
+    ## method for its class (see node_table_from()). Classes without one
+    ## (phylo4, phylog, igraph, ...) are built from `x`; as_tibble() on them
+    ## used to reach as_tibble.default() and fail with "cannot coerce class
+    ## 'phylo4' to a data.frame".
     if (inherits(model, "hclust")) {
         x <- .as.phylo.hclust2(model, hang = hang)
         node_table <- as_tibble(x)
     } else {
         x <- as.phylo(model)
-        node_table <- as_tibble(model)
+        node_table <- node_table_from(model, x)
     }
     if (ladderize == TRUE) {
         x <- ladderize(x, right = right)

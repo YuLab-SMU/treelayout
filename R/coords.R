@@ -1,5 +1,21 @@
 
 
+## The node table a layout is built on. tidytree registers `as_tibble()`
+## methods for `phylo` and `treedata` only, and only `model` carries the
+## annotation columns of a treedata -- the `phylo` the coordinates are
+## computed from has already lost them. Every other tree class (phylo4,
+## phylog, igraph, ...) has no method, so it must use that `phylo`:
+## as_tibble() on such a `model` reached as_tibble.default() and failed with
+## "cannot coerce class 'phylo4' to a data.frame".
+##' @noRd
+node_table_from <- function(model, tree) {
+    if (inherits(model, c("phylo", "treedata", "tbl_tree"))) {
+        as_tibble(model)
+    } else {
+        as_tibble(tree)
+    }
+}
+
 ##' @importFrom ape reorder.phylo
 layout.unrooted <- function(model, branch.length="branch.length", layout.method="equal_angle", MAX_COUNT=5, ...) {
 
@@ -185,7 +201,7 @@ layoutEqualAngle <- function(model, branch.length = "branch.length"){
   root <- rootnode(tree)
   ## Convert Phylo tree to data.frame.
 
-  df <- as_tibble(model) |>
+  df <- node_table_from(model, tree) |>
       mutate(isTip = ! .data$node %in% .data$parent)
 
     ## NOTE: Angles (start, end, angle) are in half-rotation units (radians/pi or degrees/180)
@@ -1825,7 +1841,7 @@ layoutApe <- function(model, branch.length="branch.length") {
 	edge.length <- tree$edge.length
 	nb.sp <- ape::node.depth(tree)
 
-	df <- as_tibble(model) |>
+	df <- node_table_from(model, tree) |>
 		mutate(isTip = ! .data$node %in% .data$parent)
 	#df$branch.length <- edge.length[df$node] # for cladogram
 
