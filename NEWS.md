@@ -1,3 +1,7 @@
+# treelayout 0.1.2
+
++ nodes with a single child no longer get `NaN` y when `edge.length` is NULL; the cladogram x/y helpers now order nodes with `ape::node.depth(method = 2)` and take internal y from `ape::prop.part()`, so the branches above those nodes stay connected (2026-12-11, #2, ggtree#597)
+
 # treelayout 0.1.1
 
 + `tree_layout()` and the unrooted/equal-angle layouts build the node table from the `phylo` when the tree class has no `tidytree::as_tibble()` method; `phylo4` (and `phylog`, `igraph`) used to fail with "cannot coerce class 'phylo4' to a data.frame", which broke `ggtree()` on a `phylo4` object (2026-11-30)
