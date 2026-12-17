@@ -47,6 +47,7 @@
         step = as.numeric(params$step),
         cooling = as.numeric(params$cooling),
         tol = as.numeric(params$tol),
-        max_iter = as.integer(params$max_iter)
+        max_iter = as.integer(params$max_iter),
+        theta = as.numeric(params$theta)
     )
 }

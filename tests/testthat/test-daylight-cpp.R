@@ -64,23 +64,23 @@ test_that("compiled daylight respects MAX_COUNT the same way", {
     }
 })
 
-test_that("tree_and_leaf inherits the compiled daylight seed layout", {
-    ## tree_and_leaf starts from layoutDaylight(); switching the compiled path
-    ## must not change its starting point, and therefore not its result.
+test_that("compiled tree_and_leaf relaxation matches the R reference exactly", {
+    ## theta = 0 selects the exact pairwise loop on both sides; the default
+    ## Barnes-Hut path is tested in test-treeandleaf-cpp.R.
     ##
-    ## Unlike the daylight arc accumulation, the relaxation sums tip-tip force
-    ## contributions pairwise in C++ but through colSums() in R, so the two
-    ## differ at the last bit of floating point (~1e-15). Identical() would
-    ## reject that; the tolerance here is still far below anything visible.
+    ## The relaxation sums tip-tip force contributions pairwise in C++ but
+    ## through colSums() in R, so the two differ at the last bit of floating
+    ## point (~1e-15). Identical() would reject that; the tolerance here is
+    ## still far below anything visible.
     set.seed(2)
     tr <- ape::rtree(30)
     old <- getOption("treelayout.daylight_cpp")
     on.exit(options(treelayout.daylight_cpp = old), add = TRUE)
 
     options(treelayout.daylight_cpp = FALSE)
-    ref <- suppressWarnings(tree_layout(tr, layout = "tree_and_leaf"))
+    ref <- suppressWarnings(tree_layout(tr, layout = "tree_and_leaf", theta = 0))
     options(treelayout.daylight_cpp = TRUE)
-    got <- suppressWarnings(tree_layout(tr, layout = "tree_and_leaf"))
+    got <- suppressWarnings(tree_layout(tr, layout = "tree_and_leaf", theta = 0))
 
     expect_equal(got$x, ref$x, tolerance = 1e-12)
     expect_equal(got$y, ref$y, tolerance = 1e-12)

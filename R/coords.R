@@ -21,7 +21,8 @@ layout.unrooted <- function(model, branch.length="branch.length", layout.method=
 
     df <- switch(layout.method,
                  equal_angle = layoutEqualAngle(model, branch.length),
-                 daylight = layoutDaylight(model, branch.length, MAX_COUNT),
+                 daylight = layoutDaylight(model, branch.length, MAX_COUNT = MAX_COUNT,
+                                           force_iterative = !missing(MAX_COUNT)),
                  tree_and_leaf = layoutTreeAndLeaf(model, branch.length, MAX_COUNT = MAX_COUNT, ...),
     			 ape = layoutApe(model, branch.length)
                  )
@@ -363,7 +364,7 @@ layoutEqualAngle <- function(model, branch.length = "branch.length"){
     df
 }
 
-layoutDaylight <- function(model, branch.length, MAX_COUNT=5 ){
+layoutDaylight <- function(model, branch.length, MAX_COUNT=5, force_iterative = FALSE){
 	MINIMUM_AVERAGE_ANGLE_CHANGE <- 0.05
 
     ## Initialize tree.
@@ -375,7 +376,12 @@ layoutDaylight <- function(model, branch.length, MAX_COUNT=5 ){
     ## to always run the iterative passes.
     exact_max <- getOption("treelayout.daylight.exact_max", 1000L)
     n_tips <- sum(!tree_df$node %in% tree_df$parent)
-    if (n_tips > exact_max) {
+    if (!force_iterative && n_tips > exact_max) {
+        if (isTRUE(getOption("treelayout.verbose"))) {
+            message("daylight: using the O(n) unrooted equal-angle layout (",
+                    n_tips, " tips > treelayout.daylight.exact_max = ", exact_max,
+                    "); pass MAX_COUNT or set options(treelayout.daylight.exact_max = Inf) for the iterative passes")
+        }
         tree_df <- .layout_unrooted_equal_angle(tree_df)
         tree_df <- as_tibble(tree_df)
         class(tree_df) <- c("tbl_tree", class(tree_df))
@@ -454,7 +460,7 @@ layoutDaylight <- function(model, branch.length, MAX_COUNT=5 ){
 ##' @param model tree object, e.g. phylo or treedata
 ##' @param branch.length set to 'none' for edge length of 1. Otherwise the phylogenetic tree edge length is used.
 ##' @param MAX_COUNT maximum number of iterations used by the daylight initializer.
-##' @param initial_layout initial unrooted layout used before leaf-centric relaxation.
+##' @param initial_layout initial unrooted layout used before leaf-centric relaxation; default `"equal_angle_unrooted"` is the O(n) root-independent equal-angle layout.
 ##' @param max_iter maximum number of relaxation iterations.
 ##' @param leaf_force pairwise repulsion strength among leaves.
 ##' @param edge_force spring strength used to preserve the tree skeleton.
@@ -463,15 +469,16 @@ layoutDaylight <- function(model, branch.length, MAX_COUNT=5 ){
 ##' @param outward_force outward radial bias applied to leaves.
 ##' @param step initial step size.
 ##' @param cooling multiplicative decay applied to step size per iteration.
-##' @param tol convergence tolerance on maximum displacement.
+##' @param tol convergence tolerance on maximum displacement, relative to the layout span.
+##' @param theta Barnes-Hut opening angle for tip-tip repulsion; `theta = 0` uses the exact pairwise loop.
 ##' @param ... Additional arguments reserved for compatibility with other layout helpers.
 ##' @return tree as data.frame with a TreeAndLeaf-inspired layout.
 ##' @noRd
 layoutTreeAndLeaf <- function(model,
                               branch.length,
                               MAX_COUNT = 5,
-                              initial_layout = "daylight",
-                              max_iter = 200L,
+                              initial_layout = "equal_angle_unrooted",
+                              max_iter = 50L,
                               leaf_force = 0.08,
                               edge_force = 0.25,
                               anchor_force = 0.02,
@@ -480,8 +487,10 @@ layoutTreeAndLeaf <- function(model,
                               step = 0.2,
                               cooling = 0.98,
                               tol = 1e-4,
+                              theta = 0.5,
                               ...) {
-    initial_layout <- match.arg(initial_layout, c("daylight", "equal_angle", "ape"))
+    initial_layout <- match.arg(initial_layout,
+                                c("equal_angle_unrooted", "daylight", "equal_angle", "ape"))
     max_iter <- as.integer(max_iter)
     if (is.na(max_iter) || max_iter < 1L) {
         stop("`max_iter` must be a positive integer.")
@@ -489,6 +498,7 @@ layoutTreeAndLeaf <- function(model,
 
     tree_df <- switch(
         initial_layout,
+        equal_angle_unrooted = .layout_unrooted_equal_angle(layoutEqualAngle(model, branch.length)),
         daylight = suppressMessages(layoutDaylight(model, branch.length, MAX_COUNT = MAX_COUNT)),
         equal_angle = layoutEqualAngle(model, branch.length),
         ape = layoutApe(model, branch.length)
@@ -502,6 +512,9 @@ layoutTreeAndLeaf <- function(model,
     }
 
     positions <- as.matrix(tree_df[, c("x", "y")])
+    pos_scale <- max(diff(range(positions[, 1])), diff(range(positions[, 2])))
+    if (!is.finite(pos_scale) || pos_scale <= 0) pos_scale <- 1
+    tol_abs <- tol * pos_scale
 
     ## The relaxation loop has a compiled version (src/tree_and_leaf.cpp).
     ## Forces here are sums of element-wise contributions, so unlike the
@@ -513,7 +526,8 @@ layoutTreeAndLeaf <- function(model,
             list(leaf_force = leaf_force, edge_force = edge_force,
                  anchor_force = anchor_force, internal_anchor = internal_anchor,
                  outward_force = outward_force, step = step,
-                 cooling = cooling, tol = tol, max_iter = max_iter)
+                 cooling = cooling, tol = tol_abs, max_iter = max_iter,
+                 theta = theta)
         )
         tree_df$x <- relaxed[, 1]
         tree_df$y <- relaxed[, 2]
@@ -593,7 +607,7 @@ layoutTreeAndLeaf <- function(model,
         positions <- positions + displacement
         positions[cache$root_row, ] <- initial_positions[cache$root_row, ]
 
-        if (max(displacement_norm, na.rm = TRUE) < tol) {
+        if (max(displacement_norm, na.rm = TRUE) < tol_abs) {
             break
         }
         current_step <- current_step * cooling
@@ -631,22 +645,23 @@ layoutTreeAndLeaf <- function(model,
 
     edge_length_by_row <- numeric(n_nodes)
     edge_length_by_row[edge_child_rows] <- target_edge_length
-    depth <- rep(NA_real_, n_nodes)
-    depth[root_row] <- 0
-    unresolved <- setdiff(seq_len(n_nodes), root_row)
-    while (length(unresolved) > 0L) {
-        progressed <- FALSE
-        for (row in unresolved) {
-            parent_row <- parent_rows[row]
-            if (!is.na(depth[parent_row])) {
-                depth[row] <- depth[parent_row] + edge_length_by_row[row]
-                progressed <- TRUE
+    depth <- rep(0, n_nodes)
+    if (length(edge_child_rows) > 0L) {
+        kids <- split(edge_child_rows,
+                      factor(parent_rows[edge_child_rows], levels = seq_len(n_nodes)))
+        queue <- integer(n_nodes)
+        queue[1] <- root_row
+        head <- 1L
+        tail <- 1L
+        while (head <= tail) {
+            p_row <- queue[head]
+            head <- head + 1L
+            ch <- kids[[p_row]]
+            if (length(ch)) {
+                depth[ch] <- depth[p_row] + edge_length_by_row[ch]
+                queue[(tail + 1L):(tail + length(ch))] <- ch
+                tail <- tail + length(ch)
             }
-        }
-        unresolved <- which(is.na(depth))
-        if (!progressed) {
-            depth[is.na(depth)] <- 0
-            break
         }
     }
     max_depth <- max(depth, na.rm = TRUE)

@@ -80,8 +80,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // tree_and_leaf_relax_cpp
-NumericMatrix tree_and_leaf_relax_cpp(NumericMatrix positions, const NumericVector& depth_norm, const IntegerVector& tip_rows, const IntegerVector& internal_rows, int root_row, const IntegerVector& edge_parent_rows, const IntegerVector& edge_child_rows, const NumericVector& target_edge_length, const NumericVector& outward_dir, const NumericVector& mobility, const IntegerVector& node_ids, double leaf_force, double edge_force, double anchor_force, double internal_anchor, double outward_force, double step, double cooling, double tol, int max_iter);
-RcppExport SEXP _treelayout_tree_and_leaf_relax_cpp(SEXP positionsSEXP, SEXP depth_normSEXP, SEXP tip_rowsSEXP, SEXP internal_rowsSEXP, SEXP root_rowSEXP, SEXP edge_parent_rowsSEXP, SEXP edge_child_rowsSEXP, SEXP target_edge_lengthSEXP, SEXP outward_dirSEXP, SEXP mobilitySEXP, SEXP node_idsSEXP, SEXP leaf_forceSEXP, SEXP edge_forceSEXP, SEXP anchor_forceSEXP, SEXP internal_anchorSEXP, SEXP outward_forceSEXP, SEXP stepSEXP, SEXP coolingSEXP, SEXP tolSEXP, SEXP max_iterSEXP) {
+NumericMatrix tree_and_leaf_relax_cpp(NumericMatrix positions, const NumericVector& depth_norm, const IntegerVector& tip_rows, const IntegerVector& internal_rows, int root_row, const IntegerVector& edge_parent_rows, const IntegerVector& edge_child_rows, const NumericVector& target_edge_length, const NumericVector& outward_dir, const NumericVector& mobility, const IntegerVector& node_ids, double leaf_force, double edge_force, double anchor_force, double internal_anchor, double outward_force, double step, double cooling, double tol, int max_iter, double theta);
+RcppExport SEXP _treelayout_tree_and_leaf_relax_cpp(SEXP positionsSEXP, SEXP depth_normSEXP, SEXP tip_rowsSEXP, SEXP internal_rowsSEXP, SEXP root_rowSEXP, SEXP edge_parent_rowsSEXP, SEXP edge_child_rowsSEXP, SEXP target_edge_lengthSEXP, SEXP outward_dirSEXP, SEXP mobilitySEXP, SEXP node_idsSEXP, SEXP leaf_forceSEXP, SEXP edge_forceSEXP, SEXP anchor_forceSEXP, SEXP internal_anchorSEXP, SEXP outward_forceSEXP, SEXP stepSEXP, SEXP coolingSEXP, SEXP tolSEXP, SEXP max_iterSEXP, SEXP thetaSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -105,7 +105,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< double >::type cooling(coolingSEXP);
     Rcpp::traits::input_parameter< double >::type tol(tolSEXP);
     Rcpp::traits::input_parameter< int >::type max_iter(max_iterSEXP);
-    rcpp_result_gen = Rcpp::wrap(tree_and_leaf_relax_cpp(positions, depth_norm, tip_rows, internal_rows, root_row, edge_parent_rows, edge_child_rows, target_edge_length, outward_dir, mobility, node_ids, leaf_force, edge_force, anchor_force, internal_anchor, outward_force, step, cooling, tol, max_iter));
+    Rcpp::traits::input_parameter< double >::type theta(thetaSEXP);
+    rcpp_result_gen = Rcpp::wrap(tree_and_leaf_relax_cpp(positions, depth_norm, tip_rows, internal_rows, root_row, edge_parent_rows, edge_child_rows, target_edge_length, outward_dir, mobility, node_ids, leaf_force, edge_force, anchor_force, internal_anchor, outward_force, step, cooling, tol, max_iter, theta));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -115,7 +116,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_treelayout_daylight_arc_angles_cpp", (DL_FUNC) &_treelayout_daylight_arc_angles_cpp, 9},
     {"_treelayout_daylight_arc_angles_cached_cpp", (DL_FUNC) &_treelayout_daylight_arc_angles_cached_cpp, 10},
     {"_treelayout_daylight_fill_theta_cpp", (DL_FUNC) &_treelayout_daylight_fill_theta_cpp, 6},
-    {"_treelayout_tree_and_leaf_relax_cpp", (DL_FUNC) &_treelayout_tree_and_leaf_relax_cpp, 20},
+    {"_treelayout_tree_and_leaf_relax_cpp", (DL_FUNC) &_treelayout_tree_and_leaf_relax_cpp, 21},
     {NULL, NULL, 0}
 };
 

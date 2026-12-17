@@ -1,3 +1,10 @@
+# treelayout 0.1.2.002
+
++ `tree_and_leaf` now starts from the O(n) root-independent equal-angle layout by default (`initial_layout = "equal_angle_unrooted"`) instead of running the iterative daylight passes; `"daylight"`, `"equal_angle"` and `"ape"` remain available (2026-12-17)
++ the `tree_and_leaf` relaxation loop now runs on contiguous C++ arrays, computes the pairwise tip repulsion with a Barnes-Hut quadtree (`theta`, default 0.5; `theta = 0` keeps the exact O(n^2) loop), stops when the displacement is below `tol` times the layout span, and defaults to `max_iter = 50` instead of 200 (2026-12-17)
++ the depth pass in `.treeAndLeafBuildCache()` is one BFS instead of scanning unresolved nodes level by level (2026-12-17)
++ an explicit `MAX_COUNT` passed to `tree_layout(layout = "daylight")` now runs the iterative daylight passes instead of the O(n) approximation, and `treelayout.verbose` reports when the approximation is used (2026-12-17)
+
 # treelayout 0.1.2.001
 
 + `layoutEqualAngle()` builds the children index once from the edge matrix instead of calling `child()` for every node; 3,000-tip equal-angle layout went from 0.49 s to 0.04 s, 12,000 tips from 6.1 s to 0.15 s (2026-12-17)

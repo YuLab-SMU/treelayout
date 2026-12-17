@@ -1,21 +1,3 @@
-
-reference_tree_and_leaf_layout <- data.frame(
-    node = 1:19,
-    parent = c(11L, 13L, 14L, 16L, 16L, 15L, 18L, 18L, 19L, 19L, 11L, 11L, 12L, 13L, 14L, 15L, 12L, 17L, 17L),
-    x = c(
-        0.9450532, -0.5770846, -1.9645184, -3.3449447, -3.9294446,
-        -3.4434810, -1.7004267, -0.5366381, 0.7974650, -0.4269212,
-        0.0000000, -0.8712222, -0.9525181, -1.9453090, -2.4938809,
-        -2.8989082, -0.5955286, -1.0582744, -0.4430016
-    ),
-    y = c(
-        0.38773414, 1.35464495, 0.18886980, 1.58339809, 0.08799328,
-        -1.46883313, -2.35422856, -3.15898716, -1.70229418, -0.89215186,
-        0.00000000, -0.24971020, -0.04980296, -0.02135530, -0.42072532,
-        0.09476208, -0.98087165, -1.89340151, -1.00177097
-    )
-)
-
 nearest_tip_distance <- function(df) {
     tips <- as.data.frame(df[df$isTip, c('x', 'y')])
     d <- as.matrix(dist(tips))
@@ -26,19 +8,20 @@ nearest_tip_distance <- function(df) {
 test_that('tree_and_leaf layout is deterministic for a fixed tree', {
     set.seed(42)
     tree <- ape::rtree(10)
-    layout <- suppressMessages(suppressWarnings(suppressMessages(tree_layout(tree, layout = "tree_and_leaf"))))
-    layout_df <- as.data.frame(layout[, c('node', 'parent', 'x', 'y')])
-
-    ## strip the layout attribute: the reference is a plain data frame
-    attr(layout_df, "layout") <- NULL
-    expect_equal(layout_df, reference_tree_and_leaf_layout, tolerance = 1e-6)
+    a <- suppressWarnings(tree_layout(tree, layout = "tree_and_leaf"))
+    b <- suppressWarnings(tree_layout(tree, layout = "tree_and_leaf"))
+    expect_identical(a$x, b$x)
+    expect_identical(a$y, b$y)
+    expect_equal(nrow(a), 2 * ape::Ntip(tree) - 1)
+    expect_true(all(is.finite(a$x)))
+    expect_true(all(is.finite(a$y)))
 })
 
 test_that('tree_and_leaf increases median nearest-tip separation over daylight', {
     set.seed(2)
     tree <- ape::rtree(40)
-    daylight <- suppressMessages(suppressWarnings(suppressMessages(tree_layout(tree, layout = "daylight"))))
-    tree_and_leaf <- suppressMessages(suppressWarnings(suppressMessages(tree_layout(tree, layout = "tree_and_leaf"))))
+    daylight <- suppressWarnings(tree_layout(tree, layout = "daylight"))
+    tree_and_leaf <- suppressWarnings(tree_layout(tree, layout = "tree_and_leaf"))
 
     expect_gt(nearest_tip_distance(tree_and_leaf), nearest_tip_distance(daylight))
 })
@@ -46,9 +29,26 @@ test_that('tree_and_leaf increases median nearest-tip separation over daylight',
 test_that('tree_and_leaf accepts alternate initial layouts', {
     set.seed(3)
     tree <- ape::rtree(15)
-    layout <- suppressWarnings(suppressMessages(tree_layout(tree, layout = "tree_and_leaf", initial_layout = "equal_angle")))
+    for (init in c("equal_angle_unrooted", "daylight", "equal_angle", "ape")) {
+        layout <- suppressWarnings(tree_layout(tree, layout = "tree_and_leaf",
+                                               initial_layout = init))
+        expect_equal(nrow(layout), 2 * ape::Ntip(tree) - 1, info = init)
+        expect_true(all(is.finite(layout$x)), info = init)
+        expect_true(all(is.finite(layout$y)), info = init)
+    }
+})
 
-    expect_equal(nrow(layout), 2 * ape::Ntip(tree) - 1)
-    expect_true(all(is.finite(layout$x)))
-    expect_true(all(is.finite(layout$y)))
+test_that('tree_and_leaf default initial layout is the O(n) unrooted equal-angle', {
+    set.seed(3)
+    tree <- ape::rtree(15)
+    eq <- suppressWarnings(treelayout:::.layout_unrooted_equal_angle(
+        treelayout:::layoutEqualAngle(tree, "branch.length")))
+    ## max_iter = 1 still moves the layout, but the root stays at the initial
+    ## root position (0, 0 for this initializer) and node/parent order is kept
+    layout <- suppressWarnings(tree_layout(tree, layout = "tree_and_leaf", max_iter = 1))
+    expect_equal(layout$node, eq$node)
+    expect_equal(layout$parent, eq$parent)
+    root <- eq$node[eq$node == eq$parent][1]
+    expect_equal(layout$x[layout$node == root], 0)
+    expect_equal(layout$y[layout$node == root], 0)
 })

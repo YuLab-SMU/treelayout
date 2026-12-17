@@ -17,7 +17,7 @@ daylight_fill_theta_cpp <- function(df_x, df_y, row_index, origin_id, node_ids, 
     invisible(.Call(`_treelayout_daylight_fill_theta_cpp`, df_x, df_y, row_index, origin_id, node_ids, theta_by_id))
 }
 
-tree_and_leaf_relax_cpp <- function(positions, depth_norm, tip_rows, internal_rows, root_row, edge_parent_rows, edge_child_rows, target_edge_length, outward_dir, mobility, node_ids, leaf_force, edge_force, anchor_force, internal_anchor, outward_force, step, cooling, tol, max_iter) {
-    .Call(`_treelayout_tree_and_leaf_relax_cpp`, positions, depth_norm, tip_rows, internal_rows, root_row, edge_parent_rows, edge_child_rows, target_edge_length, outward_dir, mobility, node_ids, leaf_force, edge_force, anchor_force, internal_anchor, outward_force, step, cooling, tol, max_iter)
+tree_and_leaf_relax_cpp <- function(positions, depth_norm, tip_rows, internal_rows, root_row, edge_parent_rows, edge_child_rows, target_edge_length, outward_dir, mobility, node_ids, leaf_force, edge_force, anchor_force, internal_anchor, outward_force, step, cooling, tol, max_iter, theta) {
+    .Call(`_treelayout_tree_and_leaf_relax_cpp`, positions, depth_norm, tip_rows, internal_rows, root_row, edge_parent_rows, edge_child_rows, target_edge_length, outward_dir, mobility, node_ids, leaf_force, edge_force, anchor_force, internal_anchor, outward_force, step, cooling, tol, max_iter, theta)
 }
 
