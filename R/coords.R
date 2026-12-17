@@ -165,6 +165,19 @@ set_branch_length_cladogram <- function(tree) {
 ##' @param branch.length set to 'none' for edge length of 1. Otherwise the phylogenetic tree edge length is used.
 ##' @return tree as data.frame with equal angle layout.
 ##' @noRd
+.children_by_node <- function(tree) {
+    edge <- tree$edge
+    parent <- edge[, 1]
+    child <- edge[, 2]
+    kids <- vector("list", max(edge))
+    sp <- split(child, parent)
+    idx <- as.integer(names(sp))
+    for (i in seq_along(sp)) {
+        kids[[idx[i]]] <- unname(as.integer(sp[[i]]))
+    }
+    kids
+}
+
 layoutEqualAngle <- function(model, branch.length = "branch.length"){
 	tree <- as.phylo(model)
 
@@ -212,15 +225,16 @@ layoutEqualAngle <- function(model, branch.length = "branch.length"){
     ## Get list of node id's.
     nodes <- getNodes_by_postorder(tree)
 
-    ## children of every node, so the inner loop does not rebuild them
-    kids <- child(tree, nodes)
+    ## children of every node, built once from the edge matrix (one pass
+    ## instead of an offspring() call per node)
+    kids <- .children_by_node(tree)
 
     for (k in seq_along(nodes)) {
         curNode <- nodes[k]
         ## Get number of tips for current node.
         curNtip <- nb.sp[curNode]
         ## Get array of child node indexes of current node.
-        children <- kids[[k]]
+        children <- kids[[curNode]]
         if (length(children) == 0L) next
 
         ## Get "start" and "end" angles of a segment for current node.
@@ -279,14 +293,120 @@ layoutEqualAngle <- function(model, branch.length = "branch.length"){
 ##'
 ##' ```
 ##' @noRd
-layoutDaylight <- function(model, branch.length, MAX_COUNT=5 ){
-	tree <- as.phylo(model)
+## Root-independent weighted equal-angle layout, O(n). Used by
+## layoutDaylight() for trees above options("treelayout.daylight.exact_max")
+## where the iterative daylight passes (O(n^2) per round) are prohibitive.
+## Each unrooted node gives every incident branch a wedge proportional to the
+## number of tips on that side of the edge; the layout is deterministic and
+## independent of where the tree is rooted.
+.layout_unrooted_equal_angle <- function(df) {
+    node <- as.integer(df$node)
+    parent <- as.integer(df$parent)
+    n <- length(node)
+    max_id <- max(node)
+    row_of_id <- integer(max_id)
+    row_of_id[node] <- seq_len(n)
+    bl <- df$branch.length
 
-    ## How to set optimal
-    MINIMUM_AVERAGE_ANGLE_CHANGE <- 0.05
+    has_parent <- !is.na(parent) & parent != node
+    kids <- vector("list", max_id)
+    if (any(has_parent)) {
+        sp <- split(node[has_parent], parent[has_parent])
+        idx <- as.integer(names(sp))
+        for (i in seq_along(sp)) kids[[idx[i]]] <- as.integer(sp[[i]])
+    }
+    root <- node[is.na(parent) | parent == node][1]
+    if (is.na(root)) return(df)
+
+    ord <- integer(max_id)
+    ord[1] <- root
+    head <- 1L
+    tail <- 1L
+    while (head <= tail) {
+        ch <- kids[[ord[head]]]
+        if (length(ch)) {
+            ord[(tail + 1L):(tail + length(ch))] <- ch
+            tail <- tail + length(ch)
+        }
+        head <- head + 1L
+    }
+    ord <- ord[seq_len(tail)]
+
+    size <- integer(max_id)
+    for (i in rev(seq_along(ord))) {
+        id <- ord[i]
+        ch <- kids[[id]]
+        size[id] <- if (length(ch)) sum(size[ch]) else 1L
+    }
+    total <- size[root]
+
+    x <- numeric(max_id)
+    y <- numeric(max_id)
+    dir_to_parent <- rep(NA_real_, max_id)
+    two_pi <- 2 * pi
+    for (id in ord) {
+        ch <- kids[[id]]
+        if (!length(ch)) next
+        cur <- if (id == root) 0 else dir_to_parent[id] + pi * (total - size[id]) / total
+        for (c in ch) {
+            alpha <- two_pi * size[c] / total
+            d <- cur + alpha / 2
+            dir_to_parent[c] <- d + pi
+            r <- row_of_id[c]
+            x[c] <- x[id] + bl[r] * cos(d)
+            y[c] <- y[id] + bl[r] * sin(d)
+            cur <- cur + alpha
+        }
+    }
+    df$x <- x[node]
+    df$y <- y[node]
+    df
+}
+
+layoutDaylight <- function(model, branch.length, MAX_COUNT=5 ){
+	MINIMUM_AVERAGE_ANGLE_CHANGE <- 0.05
 
     ## Initialize tree.
     tree_df <- layoutEqualAngle(model, branch.length)
+
+    ## The iterative daylight passes scan every node for every internal node.
+    ## Above a size threshold, use the root-independent weighted equal-angle
+    ## layout (O(n)) instead; set options(treelayout.daylight.exact_max = Inf)
+    ## to always run the iterative passes.
+    exact_max <- getOption("treelayout.daylight.exact_max", 1000L)
+    n_tips <- sum(!tree_df$node %in% tree_df$parent)
+    if (n_tips > exact_max) {
+        tree_df <- .layout_unrooted_equal_angle(tree_df)
+        tree_df <- as_tibble(tree_df)
+        class(tree_df) <- c("tbl_tree", class(tree_df))
+        return(tree_df)
+    }
+
+    if (.daylight_use_cpp()) {
+        x <- as.numeric(tree_df$x)
+        y <- as.numeric(tree_df$y)
+        angle <- as.numeric(tree_df$angle)
+        node <- as.integer(tree_df$node)
+        parent <- as.integer(tree_df$parent)
+        for (i in seq_len(MAX_COUNT)) {
+            res <- daylight_round_cpp(x, y, angle, node, parent)
+            x <- res$x
+            y <- res$y
+            angle <- res$angle
+            if (res$n_internal == 0L) break
+            ave_change <- res$total_max / res$n_internal
+            if (isTRUE(getOption("treelayout.verbose"))) {
+                message("Average angle change [", i, "] ", ave_change)
+            }
+            if (ave_change <= MINIMUM_AVERAGE_ANGLE_CHANGE) break
+        }
+        tree_df$x <- x
+        tree_df$y <- y
+        tree_df$angle <- angle
+        tree_df <- as_tibble(tree_df)
+        class(tree_df) <- c("tbl_tree", class(tree_df))
+        return(tree_df)
+    }
     ## The rotation below assigns into df$x / df$y thousands of times. On a
     ## tbl_df each of those goes through tbl_subassign(), which showed up as
     ## ~25% of the profile; a plain data.frame is the same object underneath and
@@ -670,7 +790,7 @@ applyLayoutDaylight <- function(df, node_id, cache = NULL){
   list(tree = df, max_change = max_change)
 }
 
-.daylightBuildCache <- function(df) {
+.daylightBuildCache <- function(df, subtrees = TRUE) {
   node_ids <- as.integer(df$node)
   parent_ids <- as.integer(df$parent)
   max_node <- max(node_ids, na.rm = TRUE)
@@ -710,6 +830,17 @@ applyLayoutDaylight <- function(df, node_id, cache = NULL){
     }
   }
   internal_nodes <- bfs_nodes[has_children[bfs_nodes]]
+
+  if (!subtrees) {
+    return(list(
+      row_index = row_index,
+      children = children,
+      has_children = has_children,
+      is_tip = is_tip,
+      root_node = root_node,
+      internal_nodes = internal_nodes
+    ))
+  }
 
   subtrees <- vector('list', max_node)
   for (node_id in internal_nodes) {
@@ -947,7 +1078,7 @@ clade_geometry <- function(data, node) {
 ##' @noRd
 
 getTreeArcAngles <- function(df, origin_id, subtree) {
-  .daylightGetArcAngles(df, origin_id, subtree, .daylightBuildCache(df))
+  .daylightGetArcAngles(df, origin_id, subtree, .daylightBuildCache(df, subtrees = FALSE))
 }
 
 .daylightRotatePoints <- function(df, pivot_node, nodes, angle, cache) {

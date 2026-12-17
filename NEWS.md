@@ -1,3 +1,9 @@
+# treelayout 0.1.2.001
+
++ `layoutEqualAngle()` builds the children index once from the edge matrix instead of calling `child()` for every node; 3,000-tip equal-angle layout went from 0.49 s to 0.04 s, 12,000 tips from 6.1 s to 0.15 s (2026-12-17)
++ `layoutDaylight()` runs whole rounds in compiled code (`src/daylight.cpp`) and no longer stores an O(n^2) subtree table, cutting memory to O(n); above `getOption("treelayout.daylight.exact_max", 1000)` tips it uses a new O(n) root-independent weighted equal-angle layout instead of the iterative passes, and `exact_max = Inf` restores the iterative layout at any size (2026-12-17)
++ `getTreeArcAngles()` no longer builds the full subtree cache (uses `daylightBuildCache(subtrees = FALSE)`) (2026-12-17)
+
 # treelayout 0.1.2
 
 + nodes with a single child no longer get `NaN` y when `edge.length` is NULL; the cladogram x/y helpers now order nodes with `ape::node.depth(method = 2)` and take internal y from `ape::prop.part()`, so the branches above those nodes stay connected (2026-12-11, #2, ggtree#597)

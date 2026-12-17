@@ -106,3 +106,19 @@ test_that("the daylight cache path matches the uncached path", {
         tolerance = 1e-10
     )
 })
+
+test_that("daylight switches to the O(n) unrooted layout above the threshold", {
+    set.seed(1)
+    tr <- ape::rtree(80)
+    old <- options(treelayout.daylight.exact_max = 50)
+    on.exit(options(old), add = TRUE)
+    res <- suppressWarnings(tree_layout(tr, layout = "daylight"))
+    eq <- suppressWarnings(tree_layout(tr, layout = "equal_angle"))
+    expect_equal(res$node, eq$node)
+    expect_equal(res$parent, eq$parent)
+    expect_true(all(is.finite(res$x)))
+    expect_true(all(is.finite(res$y)))
+    tips <- res[res$isTip, ]
+    expect_equal(nrow(tips), 80L)
+    expect_equal(anyDuplicated(paste(tips$x, tips$y)), 0L)
+})

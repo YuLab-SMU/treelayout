@@ -10,6 +10,21 @@ Rcpp::Rostream<true>&  Rcpp::Rcout = Rcpp::Rcpp_cout_get();
 Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
+// daylight_round_cpp
+List daylight_round_cpp(NumericVector x_in, NumericVector y_in, NumericVector angle_in, IntegerVector node, IntegerVector parent);
+RcppExport SEXP _treelayout_daylight_round_cpp(SEXP x_inSEXP, SEXP y_inSEXP, SEXP angle_inSEXP, SEXP nodeSEXP, SEXP parentSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericVector >::type x_in(x_inSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type y_in(y_inSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type angle_in(angle_inSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type node(nodeSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type parent(parentSEXP);
+    rcpp_result_gen = Rcpp::wrap(daylight_round_cpp(x_in, y_in, angle_in, node, parent));
+    return rcpp_result_gen;
+END_RCPP
+}
 // daylight_arc_angles_cpp
 NumericVector daylight_arc_angles_cpp(const NumericVector& df_x, const NumericVector& df_y, const IntegerVector& row_index, int origin_id, const IntegerVector& subtree_node_ids, const List& children, const LogicalVector& has_children, double theta_left_start, double theta_right_start);
 RcppExport SEXP _treelayout_daylight_arc_angles_cpp(SEXP df_xSEXP, SEXP df_ySEXP, SEXP row_indexSEXP, SEXP origin_idSEXP, SEXP subtree_node_idsSEXP, SEXP childrenSEXP, SEXP has_childrenSEXP, SEXP theta_left_startSEXP, SEXP theta_right_startSEXP) {
@@ -96,6 +111,7 @@ END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
+    {"_treelayout_daylight_round_cpp", (DL_FUNC) &_treelayout_daylight_round_cpp, 5},
     {"_treelayout_daylight_arc_angles_cpp", (DL_FUNC) &_treelayout_daylight_arc_angles_cpp, 9},
     {"_treelayout_daylight_arc_angles_cached_cpp", (DL_FUNC) &_treelayout_daylight_arc_angles_cached_cpp, 10},
     {"_treelayout_daylight_fill_theta_cpp", (DL_FUNC) &_treelayout_daylight_fill_theta_cpp, 6},
