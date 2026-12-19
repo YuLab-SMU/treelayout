@@ -1,5 +1,6 @@
-# treelayout 0.1.2.002
+# treelayout 0.1.2.003
 
++ `network_layout()` lays out explicit `tidytree::tidynetwork` objects: the `tree`/`hybrid_major` backbone is laid out with `tree_layout()` and the result adds edge geometry for all network edges, including `hybrid_minor` (2026-12-19, Sat)
 + `tree_and_leaf` now starts from the O(n) root-independent equal-angle layout by default (`initial_layout = "equal_angle_unrooted"`) instead of running the iterative daylight passes; `"daylight"`, `"equal_angle"` and `"ape"` remain available (2026-12-17)
 + the `tree_and_leaf` relaxation loop now runs on contiguous C++ arrays, computes the pairwise tip repulsion with a Barnes-Hut quadtree (`theta`, default 0.5; `theta = 0` keeps the exact O(n^2) loop), stops when the displacement is below `tol` times the layout span, and defaults to `max_iter = 50` instead of 200 (2026-12-17)
 + the depth pass in `.treeAndLeafBuildCache()` is one BFS instead of scanning unresolved nodes level by level (2026-12-17)
