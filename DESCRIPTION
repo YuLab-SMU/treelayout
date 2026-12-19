@@ -1,6 +1,6 @@
 Package: treelayout
 Title: Tree Layout Algorithms for Phylogenetic Trees and Other Tree-Like Structures
-Version: 0.1.2.003
+Version: 0.1.2.004
 Authors@R: c(
     person("Guangchuang", "Yu", email = "guangchuangyu@gmail.com",
            role = c("aut", "cre", "cph"),
@@ -30,6 +30,7 @@ LinkingTo:
     Rcpp
 Suggests:
     igraph,
+    phangorn,
     testthat (>= 3.0.0)
 Config/testthat/edition: 3
 ByteCompile: true

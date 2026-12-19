@@ -1,5 +1,8 @@
-# treelayout 0.1.2.003
+# treelayout 0.1.2.004
 
++ `network_layout()` now supports `layout = "slanted"` for explicit networks (same node coordinates as rectangular, drawn with straight connections) (2026-12-19, Sat)
++ `network_layout()` now lays out split `tidytree::tidynetwork` objects with a self-contained equal-angle algorithm using split weights and circular order, and gives tip nodes their neighbour as `parent` for tip-label orientation (2026-12-19, Sat)
++ split network layout requires `edges$split_id` and an acyclic edge orientation; arbitrary node ids and extra columns are preserved (2026-12-19, Sat)
 + `network_layout()` lays out explicit `tidytree::tidynetwork` objects: the `tree`/`hybrid_major` backbone is laid out with `tree_layout()` and the result adds edge geometry for all network edges, including `hybrid_minor` (2026-12-19, Sat)
 + `tree_and_leaf` now starts from the O(n) root-independent equal-angle layout by default (`initial_layout = "equal_angle_unrooted"`) instead of running the iterative daylight passes; `"daylight"`, `"equal_angle"` and `"ape"` remain available (2026-12-17)
 + the `tree_and_leaf` relaxation loop now runs on contiguous C++ arrays, computes the pairwise tip repulsion with a Barnes-Hut quadtree (`theta`, default 0.5; `theta = 0` keeps the exact O(n^2) loop), stops when the displacement is below `tol` times the layout span, and defaults to `max_iter = 50` instead of 200 (2026-12-17)

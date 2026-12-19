@@ -2,44 +2,66 @@
 % Please edit documentation in R/network_layout.R
 \name{network_layout}
 \alias{network_layout}
-\title{Lay out an explicit phylogenetic network}
+\title{Lay out a phylogenetic network}
 \usage{
-network_layout(model, layout = "rectangular", branch.length = "length", ...)
+network_layout(model, layout = NULL, branch.length = "length", ...)
 }
 \arguments{
-\item{model}{an explicit \code{tidynetwork} object. Split networks are rejected.}
+\item{model}{a \code{tidytree::tidynetwork} object, either explicit or split. For
+split networks \code{splits} must be present and \code{edges} must contain a
+\code{split_id} column indexing into \code{splits}.}
 
-\item{layout}{layout name. Only \code{"rectangular"} is currently supported.}
+\item{layout}{layout name. \code{NULL} (the default) resolves to \code{"rectangular"}
+for explicit networks and \code{"equal_angle"} for split networks. Explicit
+networks accept \code{"rectangular"} or \code{"slanted"}; split networks accept only
+\code{"equal_angle"}.}
 
 \item{branch.length}{either \code{"length"} (use \code{edges$length}, the default) or
-\code{"none"} (cladogram). Missing backbone edge lengths are handled exactly as
-in \code{\link[=tree_layout]{tree_layout()}}: they trigger a warning and the backbone falls back to
-the cladogram layout.}
+\code{"none"} (cladogram). For explicit networks missing backbone edge lengths
+are handled as in \code{\link[=tree_layout]{tree_layout()}}: they trigger a warning and the backbone
+falls back to the cladogram layout. For split networks \code{"length"} uses the
+split weights (the \code{weights} attribute of \code{splits} when present, otherwise
+a non-missing edge length per split, falling back to 1); \code{"none"} uses
+unit weights for every split.}
 
-\item{...}{further arguments passed to \code{\link[=tree_layout]{tree_layout()}}, e.g. \code{ladderize},
-\code{right}, \code{root.position} or \code{yscale}.}
+\item{...}{further arguments passed to \code{\link[=tree_layout]{tree_layout()}} for explicit
+networks, e.g. \code{ladderize}, \code{right}, \code{root.position} or \code{yscale}. Ignored
+for split networks.}
 }
 \value{
 A list of class \code{"network_layout"} with two components:
 \describe{
 \item{nodes}{a tibble with one row per model node and columns \code{node},
 \code{parent}, \code{x}, \code{y}, \code{branch}, \code{angle}, \code{isTip}, \code{label}, \code{is_hybrid}
-plus any extra node columns. \code{parent} is the backbone (major) incoming
-parent; the root's parent is itself, matching \code{\link[=tree_layout]{tree_layout()}}.}
+plus any extra node columns. For explicit networks \code{parent} is the
+backbone (major) incoming parent and the root's parent is itself,
+matching \code{\link[=tree_layout]{tree_layout()}}. For split networks \code{parent} is the unique
+neighbour for tip nodes (so \code{geom_tiplab()} can derive the outward
+label angle) and \code{NA_integer_} for internal nodes; \code{branch} is
+\code{NA_real_} and \code{angle} is \code{0}.}
 \item{edges}{a tibble with one row per model edge and columns \code{edge_id},
 \code{from}, \code{to}, \code{from_x}, \code{from_y}, \code{to_x}, \code{to_y}, \code{length}, \code{gamma},
-\code{edge_type} plus any extra edge columns. \code{edge_id} is a sequential
-identifier following the order of the model edge table.}
+\code{edge_type} plus any extra edge columns (including \code{split_id} for
+split networks). \code{edge_id} is a sequential identifier following the
+order of the model edge table.}
 }
 The \code{"layout"} attribute records the layout used. Original node ids are
-preserved; intermediate phylo ids are internal and never exposed.
+preserved; intermediate ids are internal and never exposed.
 }
 \description{
-Compute coordinates for an explicit \code{tidynetwork}. The spanning backbone
-consists of all \code{tree} and \code{hybrid_major} edges; it is laid out with
-\code{\link[=tree_layout]{tree_layout()}} in the requested rectangular layout. \code{hybrid_minor} edges
-are kept in the returned edge table (with endpoint coordinates) but do not
-affect node positions.
+Compute coordinates for an explicit or split \code{tidynetwork}.
+}
+\details{
+For an explicit network the spanning backbone consists of all \code{tree} and
+\code{hybrid_major} edges; it is laid out with \code{\link[=tree_layout]{tree_layout()}}. \code{hybrid_minor}
+edges are kept in the returned edge table (with endpoint coordinates) but do
+not affect node positions.
+
+For a split network the coordinates are computed directly from the split
+system using an equal-angle algorithm: each split has a direction given by
+the circular mean of its (short-wise) tip positions and a length given by
+its weight, and node coordinates are propagated along the acyclic edge
+orientation \code{from -> to}. No plotting or phangorn dependency is needed.
 }
 \examples{
 \dontrun{
