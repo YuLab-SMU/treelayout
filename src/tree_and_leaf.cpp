@@ -30,6 +30,7 @@ struct BHNode {
     int count;
     int start, end;
     int child[4];
+    bool is_leaf;
 };
 
 struct QuadTree {
@@ -80,6 +81,7 @@ struct QuadTree {
         nodes[ni].start = lo;
         nodes[ni].end = hi;
         for (int q = 0; q < 4; ++q) nodes[ni].child[q] = -1;
+        nodes[ni].is_leaf = true;
 
         const double width = x1 - x0;
         const double height = y1 - y0;
@@ -87,6 +89,7 @@ struct QuadTree {
             (width <= 1e-12 && height <= 1e-12)) {
             return ni;
         }
+        nodes[ni].is_leaf = false;
 
         const double mx = (x0 + x1) / 2.0;
         const double my = (y0 + y1) / 2.0;
@@ -144,7 +147,7 @@ struct QuadTree {
     void query(int i, int ni, double leaf_force, double theta,
                double& ax, double& ay) const {
         const BHNode& nd = nodes[ni];
-        if (nd.child[0] < 0) {
+        if (nd.is_leaf) {
             const int cnt = nd.end - nd.start;
             // shortcut: a leaf above leaf_cap is a depth-capped cluster of
             // coincident points; its exact pair sum is O(cnt^2), so approximate

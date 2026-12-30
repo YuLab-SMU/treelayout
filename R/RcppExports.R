@@ -5,6 +5,10 @@ daylight_round_cpp <- function(x_in, y_in, angle_in, node, parent) {
     .Call(`_treelayout_daylight_round_cpp`, x_in, y_in, angle_in, node, parent)
 }
 
+daylight_rounds_cpp <- function(x_in, y_in, angle_in, node, parent, max_count, min_avg_change) {
+    .Call(`_treelayout_daylight_rounds_cpp`, x_in, y_in, angle_in, node, parent, max_count, min_avg_change)
+}
+
 daylight_arc_angles_cpp <- function(df_x, df_y, row_index, origin_id, subtree_node_ids, children, has_children, theta_left_start, theta_right_start) {
     .Call(`_treelayout_daylight_arc_angles_cpp`, df_x, df_y, row_index, origin_id, subtree_node_ids, children, has_children, theta_left_start, theta_right_start)
 }
@@ -19,5 +23,25 @@ daylight_fill_theta_cpp <- function(df_x, df_y, row_index, origin_id, node_ids, 
 
 tree_and_leaf_relax_cpp <- function(positions, depth_norm, tip_rows, internal_rows, root_row, edge_parent_rows, edge_child_rows, target_edge_length, outward_dir, mobility, node_ids, leaf_force, edge_force, anchor_force, internal_anchor, outward_force, step, cooling, tol, max_iter, theta) {
     .Call(`_treelayout_tree_and_leaf_relax_cpp`, positions, depth_norm, tip_rows, internal_rows, root_row, edge_parent_rows, edge_child_rows, target_edge_length, outward_dir, mobility, node_ids, leaf_force, edge_force, anchor_force, internal_anchor, outward_force, step, cooling, tol, max_iter, theta)
+}
+
+ycoord_postorder_cpp <- function(edge, n_nodes, y_init) {
+    .Call(`_treelayout_ycoord_postorder_cpp`, edge, n_nodes, y_init)
+}
+
+slanted_coords_cpp <- function(edge, n_tip, n_nodes) {
+    .Call(`_treelayout_slanted_coords_cpp`, edge, n_tip, n_nodes)
+}
+
+xcoord_bfs_cpp <- function(n_len, root, parent, child, step, start) {
+    .Call(`_treelayout_xcoord_bfs_cpp`, n_len, root, parent, child, step, start)
+}
+
+equal_angle_cpp <- function(edge, n_nodes, root, brlen_by_id) {
+    .Call(`_treelayout_equal_angle_cpp`, edge, n_nodes, root, brlen_by_id)
+}
+
+unrooted_equal_angle_cpp <- function(node, parent, bl) {
+    .Call(`_treelayout_unrooted_equal_angle_cpp`, node, parent, bl)
 }
 

@@ -1,6 +1,6 @@
 Package: treelayout
 Title: Tree Layout Algorithms for Phylogenetic Trees and Other Tree-Like Structures
-Version: 0.1.2.004
+Version: 0.1.2.005
 Authors@R: c(
     person("Guangchuang", "Yu", email = "guangchuangyu@gmail.com",
            role = c("aut", "cre", "cph"),
@@ -36,5 +36,5 @@ Config/testthat/edition: 3
 ByteCompile: true
 URL: https://github.com/YuLab-SMU/treelayout
 BugReports: https://github.com/YuLab-SMU/treelayout/issues
-Config/roxygen2/version: 8.1.1
+Config/roxygen2/version: 8.1.2
 NeedsCompilation: yes

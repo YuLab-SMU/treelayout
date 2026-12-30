@@ -109,7 +109,7 @@ tree_layout <- function(model, data = NULL,
         x <- as.phylo(model)
         node_table <- node_table_from(model, x)
     }
-    if (ladderize == TRUE) {
+    if (isTRUE(ladderize) && length(x$tip.label) > 2L && x$Nnode > 1L) {
         x <- ladderize(x, right = right)
     }
 
@@ -149,8 +149,6 @@ tree_layout <- function(model, data = NULL,
         N <- Nnode(x, internal.only = FALSE)
         if (is.null(x$edge.length) || branch.length == "none") {
             if (layout == "slanted") {
-                ## straight from the tree; the sbp indicator matrix it used to
-                ## build is O(n^2) in memory
                 sl <- .slanted_coords(x)
                 xpos <- sl$x
                 ypos <- sl$y
@@ -164,14 +162,25 @@ tree_layout <- function(model, data = NULL,
         if (layout == "tidy")
             ypos <- getYcoord_tidy(x, xpos)
 
-        xypos <- tibble(node = 1:N, x = xpos + root.position, y = ypos)
-
         ## `model`, not `x`: as_tibble() on a treedata carries its annotation
         ## columns through, and the ladderized phylo would drop them
-        df <- node_table |>
-            mutate(isTip = !.data$node %in% .data$parent)
-
-        res <- full_join(df, xypos, by = "node")
+        df <- node_table
+        df$isTip <- !df$node %in% df$parent
+        x_shifted <- xpos + root.position
+        nd_int <- as.integer(df$node)
+        if (nrow(df) == N && identical(nd_int, seq_len(N))) {
+            df$x <- x_shifted
+            df$y <- ypos
+            res <- df
+        } else if (nrow(df) == N && !anyNA(nd_int) && !anyDuplicated(nd_int) &&
+                   all(nd_int >= 1L & nd_int <= N)) {
+            df$x <- x_shifted[nd_int]
+            df$y <- ypos[nd_int]
+            res <- df
+        } else {
+            xypos <- tibble(node = seq_len(N), x = x_shifted, y = ypos)
+            res <- full_join(df, xypos, by = "node")
+        }
     }
 
     res <- calculate_branch_mid(res, layout = layout)
