@@ -13,13 +13,18 @@ calculate_angle <- function(data) {
     if (!"y" %in% names(data)) {
         stop("Input data must contain 'y' column")
     }
-    y_range <- diff(range(data$y, na.rm = TRUE))
+    valid_y <- data$y[!is.na(data$y) & is.finite(data$y)]
+    if (length(valid_y) == 0L) {
+        data$angle <- rep(0, nrow(data))
+        return(data)
+    }
+    y_range <- diff(range(valid_y))
     if (y_range == 0) {
         warning("Y range is 0, setting all angles to 0")
         data$angle <- 0
     } else {
-        y_max <- max(data$y, na.rm = TRUE)
-        y_min <- min(data$y, na.rm = TRUE)
+        y_max <- max(valid_y)
+        y_min <- min(valid_y)
         if (y_max > y_range + 1) {
             ## The formula below assumes the largest y is y_range + 1, which
             ## holds while y runs 1..n -- what every layout here produces, and

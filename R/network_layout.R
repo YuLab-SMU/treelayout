@@ -94,8 +94,14 @@ network_layout <- function(model, layout = NULL,
     if (identical(model$type, "split"))
         return(.network_layout_split(model, layout, branch.length))
 
+    has_length_col <- "length" %in% names(model$edges)
     nodes <- tibble::as_tibble(model$nodes)
     edges <- tibble::as_tibble(model$edges)
+    if (!"label" %in% names(nodes)) nodes$label <- NA_character_
+    if (!"is_hybrid" %in% names(nodes)) nodes$is_hybrid <- FALSE
+    if (!"length" %in% names(edges)) edges$length <- NA_real_
+    if (!"gamma" %in% names(edges)) edges$gamma <- NA_real_
+    if (!"edge_type" %in% names(edges)) edges$edge_type <- "tree"
 
     ## backbone = spanning tree of the network
     backbone <- edges[edges$edge_type %in% c("tree", "hybrid_major"),
@@ -138,7 +144,7 @@ network_layout <- function(model, layout = NULL,
                      id_map[as.character(backbone$to)]),
         tip.label = tip_labels,
         Nnode = length(int_ids),
-        edge.length = backbone$length
+        edge.length = if (!has_length_col || identical(branch.length, "none")) NULL else backbone$length
     )
     class(phylo) <- "phylo"
 
@@ -164,6 +170,7 @@ network_layout <- function(model, layout = NULL,
     idx <- match(nodes$node, coord$node)
     for (nm in setdiff(geom_cols, "node"))
         nodes[[nm]] <- coord[[nm]][idx]
+    if (!"isTip" %in% names(nodes)) nodes$isTip <- !nodes$node %in% backbone$from
     node_cols <- c("node", "parent", "x", "y", "branch", "angle",
                    "isTip", "label", "is_hybrid")
     nodes <- nodes[, c(node_cols, setdiff(names(nodes), node_cols)), drop = FALSE]
@@ -217,6 +224,8 @@ network_layout <- function(model, layout = NULL,
              call. = FALSE)
     sid <- as.integer(sid)
 
+    if (!"label" %in% names(nodes)) nodes$label <- NA_character_
+    if (!"is_hybrid" %in% names(nodes)) nodes$is_hybrid <- FALSE
     if (!"length" %in% names(edges)) edges$length <- NA_real_
     if (!"gamma" %in% names(edges)) edges$gamma <- NA_real_
     if (!"edge_type" %in% names(edges)) edges$edge_type <- "split"
@@ -285,12 +294,13 @@ network_layout <- function(model, layout = NULL,
             all(is.finite(w))) {
             weights <- as.numeric(w)
         } else {
-            weights <- vapply(seq_along(splits), function(p) {
-                len <- edges$length[sid == p]
+            edges_by_sid <- split(edges$length, sid)
+            weights <- rep(1, length(splits))
+            for (nm_s in names(edges_by_sid)) {
+                len <- edges_by_sid[[nm_s]]
                 len <- len[is.finite(len)]
-                if (length(len)) len[1L] else 1
-            }, numeric(1))
-            weights <- as.numeric(weights)
+                if (length(len)) weights[as.integer(nm_s)] <- len[1L]
+            }
         }
     }
 
@@ -310,18 +320,17 @@ network_layout <- function(model, layout = NULL,
                           mean(cos(2 * pi * (pos - 1) / n)))
     }
 
-    ## topological order of the directed split graph (Kahn); the stored
-    ## orientation must be acyclic
-    indeg <- integer(N)
-    for (v in edge_to) indeg[v] <- indeg[v] + 1L
-    queue <- integer(N)
-    qt <- 0L
-    for (v in seq_len(N)) {
-        if (indeg[v] == 0L) {
-            qt <- qt + 1L
-            queue[qt] <- v
-        }
+    ## O(N + E) outgoing edge adjacency + Kahn topological sort
+    out_edges <- vector("list", N)
+    if (length(edge_from) > 0L) {
+        sp_out <- split(seq_along(edge_from), edge_from)
+        out_edges[as.integer(names(sp_out))] <- sp_out
     }
+    indeg <- tabulate(edge_to, nbins = N)
+    queue <- integer(N)
+    zero_in <- which(indeg == 0L)
+    qt <- length(zero_in)
+    if (qt > 0L) queue[seq_len(qt)] <- zero_in
     qh <- 1L
     topo <- integer(N)
     ntopo <- 0L
@@ -330,7 +339,8 @@ network_layout <- function(model, layout = NULL,
         qh <- qh + 1L
         ntopo <- ntopo + 1L
         topo[ntopo] <- v
-        for (i in which(edge_from == v)) {
+        rows <- out_edges[[v]]
+        for (i in rows) {
             u <- edge_to[i]
             indeg[u] <- indeg[u] - 1L
             if (indeg[u] == 0L) {
@@ -344,25 +354,26 @@ network_layout <- function(model, layout = NULL,
              "`edges$to` must be acyclic for the equal-angle layout",
              call. = FALSE)
 
-    coord <- matrix(0, nrow = N, ncol = 2L)
-    cos_a <- cos(angle)
-    sin_a <- sin(angle)
+    coord_x <- numeric(N)
+    coord_y <- numeric(N)
+    dx_s <- weights * cos(angle)
+    dy_s <- weights * sin(angle)
     for (k in seq_len(ntopo)) {
         v <- topo[k]
-        rows <- which(edge_from == v)
+        rows <- out_edges[[v]]
         if (!length(rows)) next
-        from_xy <- coord[v, ]
-        for (i in rows) {
-            p <- sid[i]
-            coord[edge_to[i], ] <- from_xy +
-                weights[p] * c(cos_a[p], sin_a[p])
-        }
+        fx <- coord_x[v]
+        fy <- coord_y[v]
+        to_v <- edge_to[rows]
+        p_v <- sid[rows]
+        coord_x[to_v] <- fx + dx_s[p_v]
+        coord_y[to_v] <- fy + dy_s[p_v]
     }
 
     ## map canonical coordinates back to the original node ids
     canon_idx <- unname(id_map[as.character(nodes$node)])
-    nodes$x <- coord[canon_idx, 1L]
-    nodes$y <- coord[canon_idx, 2L]
+    nodes$x <- coord_x[canon_idx]
+    nodes$y <- coord_y[canon_idx]
     ## For split networks there is no rooted parent. Give tips their single
     ## neighbour as `parent` so that tip-label orientation in ggtree can use
     ## the direction from that neighbour to the tip; internal nodes stay NA.
@@ -377,6 +388,8 @@ network_layout <- function(model, layout = NULL,
     }, integer(1))
     nodes$branch <- rep(NA_real_, nrow(nodes))
     nodes$angle <- rep(0, nrow(nodes))
+    if (!"label" %in% names(nodes)) nodes$label <- NA_character_
+    if (!"is_hybrid" %in% names(nodes)) nodes$is_hybrid <- FALSE
     node_cols <- c("node", "parent", "x", "y", "branch", "angle",
                    "isTip", "label", "is_hybrid")
     nodes <- nodes[, c(node_cols, setdiff(names(nodes), node_cols)), drop = FALSE]

@@ -1,3 +1,10 @@
+# treelayout 0.1.2.005
+
++ fixed Barnes-Hut quadtree leaf detection in `src/tree_and_leaf.cpp` (`BHNode::is_leaf` instead of `child[0] < 0`), which previously dropped all tip-repulsion forces in internal quadtree cells whose SW quadrant was empty (2026-12-30, Wed)
++ `daylight` and `clade_geometry()` now handle zero-length branches without phantom `atan2(0, 0) = 0` ray folding or negative daylight angles, and compute enclosing arcs across all children of polytomous/unrooted roots while keeping positive-branch binary layouts bit-identical (2026-12-30, Wed)
++ hardened degenerate tree topologies (`Ntip == 1`, zero-span `slanted` angles, empty/all-`NA` `calculate_angle()`, negative branch lengths under `options(ignore.negative.edge)` in unrooted layouts, and missing optional columns in `network_layout()`) (2026-12-30, Wed)
++ replaced `O(N^2)` R depth-level scans in `getYcoord()`, `O(N^2)` `ape::prop.part()` in `.slanted_coords()`, R `split()` loops in `getXcoord2()`, `layoutEqualAngle()`, and `.layout_unrooted_equal_angle()`, and per-round topology rebuilds in `layoutDaylight()` with linear-time `O(N)` C++ CSR kernels (`src/tree_coords.cpp`, `daylight_rounds_cpp`) (2026-12-30, Wed)
+
 # treelayout 0.1.2.004
 
 + `network_layout()` now supports `layout = "slanted"` for explicit networks (same node coordinates as rectangular, drawn with straight connections) (2026-12-19, Sat)

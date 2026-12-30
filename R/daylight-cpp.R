@@ -26,7 +26,6 @@
 ## Compiled version of the force-directed relaxation in layoutTreeAndLeaf().
 ## Uses the same option switch as the daylight fast path.
 .treeAndLeafRelax_cpp <- function(positions, cache, params) {
-    n2 <- nrow(positions)
     tree_and_leaf_relax_cpp(
         positions = positions,
         depth_norm = as.numeric(cache$depth_norm),

@@ -25,6 +25,23 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// daylight_rounds_cpp
+List daylight_rounds_cpp(NumericVector x_in, NumericVector y_in, NumericVector angle_in, IntegerVector node, IntegerVector parent, int max_count, double min_avg_change);
+RcppExport SEXP _treelayout_daylight_rounds_cpp(SEXP x_inSEXP, SEXP y_inSEXP, SEXP angle_inSEXP, SEXP nodeSEXP, SEXP parentSEXP, SEXP max_countSEXP, SEXP min_avg_changeSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericVector >::type x_in(x_inSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type y_in(y_inSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type angle_in(angle_inSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type node(nodeSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type parent(parentSEXP);
+    Rcpp::traits::input_parameter< int >::type max_count(max_countSEXP);
+    Rcpp::traits::input_parameter< double >::type min_avg_change(min_avg_changeSEXP);
+    rcpp_result_gen = Rcpp::wrap(daylight_rounds_cpp(x_in, y_in, angle_in, node, parent, max_count, min_avg_change));
+    return rcpp_result_gen;
+END_RCPP
+}
 // daylight_arc_angles_cpp
 NumericVector daylight_arc_angles_cpp(const NumericVector& df_x, const NumericVector& df_y, const IntegerVector& row_index, int origin_id, const IntegerVector& subtree_node_ids, const List& children, const LogicalVector& has_children, double theta_left_start, double theta_right_start);
 RcppExport SEXP _treelayout_daylight_arc_angles_cpp(SEXP df_xSEXP, SEXP df_ySEXP, SEXP row_indexSEXP, SEXP origin_idSEXP, SEXP subtree_node_idsSEXP, SEXP childrenSEXP, SEXP has_childrenSEXP, SEXP theta_left_startSEXP, SEXP theta_right_startSEXP) {
@@ -110,13 +127,88 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// ycoord_postorder_cpp
+NumericVector ycoord_postorder_cpp(const IntegerMatrix& edge, int n_nodes, const NumericVector& y_init);
+RcppExport SEXP _treelayout_ycoord_postorder_cpp(SEXP edgeSEXP, SEXP n_nodesSEXP, SEXP y_initSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const IntegerMatrix& >::type edge(edgeSEXP);
+    Rcpp::traits::input_parameter< int >::type n_nodes(n_nodesSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type y_init(y_initSEXP);
+    rcpp_result_gen = Rcpp::wrap(ycoord_postorder_cpp(edge, n_nodes, y_init));
+    return rcpp_result_gen;
+END_RCPP
+}
+// slanted_coords_cpp
+List slanted_coords_cpp(const IntegerMatrix& edge, int n_tip, int n_nodes);
+RcppExport SEXP _treelayout_slanted_coords_cpp(SEXP edgeSEXP, SEXP n_tipSEXP, SEXP n_nodesSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const IntegerMatrix& >::type edge(edgeSEXP);
+    Rcpp::traits::input_parameter< int >::type n_tip(n_tipSEXP);
+    Rcpp::traits::input_parameter< int >::type n_nodes(n_nodesSEXP);
+    rcpp_result_gen = Rcpp::wrap(slanted_coords_cpp(edge, n_tip, n_nodes));
+    return rcpp_result_gen;
+END_RCPP
+}
+// xcoord_bfs_cpp
+NumericVector xcoord_bfs_cpp(int n_len, int root, const IntegerVector& parent, const IntegerVector& child, const NumericVector& step, double start);
+RcppExport SEXP _treelayout_xcoord_bfs_cpp(SEXP n_lenSEXP, SEXP rootSEXP, SEXP parentSEXP, SEXP childSEXP, SEXP stepSEXP, SEXP startSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< int >::type n_len(n_lenSEXP);
+    Rcpp::traits::input_parameter< int >::type root(rootSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type parent(parentSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type child(childSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type step(stepSEXP);
+    Rcpp::traits::input_parameter< double >::type start(startSEXP);
+    rcpp_result_gen = Rcpp::wrap(xcoord_bfs_cpp(n_len, root, parent, child, step, start));
+    return rcpp_result_gen;
+END_RCPP
+}
+// equal_angle_cpp
+List equal_angle_cpp(const IntegerMatrix& edge, int n_nodes, int root, const NumericVector& brlen_by_id);
+RcppExport SEXP _treelayout_equal_angle_cpp(SEXP edgeSEXP, SEXP n_nodesSEXP, SEXP rootSEXP, SEXP brlen_by_idSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const IntegerMatrix& >::type edge(edgeSEXP);
+    Rcpp::traits::input_parameter< int >::type n_nodes(n_nodesSEXP);
+    Rcpp::traits::input_parameter< int >::type root(rootSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type brlen_by_id(brlen_by_idSEXP);
+    rcpp_result_gen = Rcpp::wrap(equal_angle_cpp(edge, n_nodes, root, brlen_by_id));
+    return rcpp_result_gen;
+END_RCPP
+}
+// unrooted_equal_angle_cpp
+List unrooted_equal_angle_cpp(const IntegerVector& node, const IntegerVector& parent, const NumericVector& bl);
+RcppExport SEXP _treelayout_unrooted_equal_angle_cpp(SEXP nodeSEXP, SEXP parentSEXP, SEXP blSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const IntegerVector& >::type node(nodeSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type parent(parentSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type bl(blSEXP);
+    rcpp_result_gen = Rcpp::wrap(unrooted_equal_angle_cpp(node, parent, bl));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 static const R_CallMethodDef CallEntries[] = {
     {"_treelayout_daylight_round_cpp", (DL_FUNC) &_treelayout_daylight_round_cpp, 5},
+    {"_treelayout_daylight_rounds_cpp", (DL_FUNC) &_treelayout_daylight_rounds_cpp, 7},
     {"_treelayout_daylight_arc_angles_cpp", (DL_FUNC) &_treelayout_daylight_arc_angles_cpp, 9},
     {"_treelayout_daylight_arc_angles_cached_cpp", (DL_FUNC) &_treelayout_daylight_arc_angles_cached_cpp, 10},
     {"_treelayout_daylight_fill_theta_cpp", (DL_FUNC) &_treelayout_daylight_fill_theta_cpp, 6},
     {"_treelayout_tree_and_leaf_relax_cpp", (DL_FUNC) &_treelayout_tree_and_leaf_relax_cpp, 21},
+    {"_treelayout_ycoord_postorder_cpp", (DL_FUNC) &_treelayout_ycoord_postorder_cpp, 3},
+    {"_treelayout_slanted_coords_cpp", (DL_FUNC) &_treelayout_slanted_coords_cpp, 3},
+    {"_treelayout_xcoord_bfs_cpp", (DL_FUNC) &_treelayout_xcoord_bfs_cpp, 6},
+    {"_treelayout_equal_angle_cpp", (DL_FUNC) &_treelayout_equal_angle_cpp, 4},
+    {"_treelayout_unrooted_equal_angle_cpp", (DL_FUNC) &_treelayout_unrooted_equal_angle_cpp, 3},
     {NULL, NULL, 0}
 };
 
