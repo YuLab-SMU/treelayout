@@ -341,18 +341,3 @@ tree_layout <- function(model, data = NULL,
 layout_names <- function() {
     .layout_names$all
 }
-
-
-#' Read the layout recorded on a layout result
-#'
-#' @param x a table returned by [tree_layout()], or a plot object whose `$data`
-#'   carries the layout attribute.
-#' @return the layout name, or `NULL`.
-#' @examples
-#' tr <- ape::rtree(10)
-#' get_layout(tree_layout(tr, layout = "circular"))
-#' @export
-get_layout <- function(x) {
-    if (is.data.frame(x)) return(attr(x, "layout"))
-    attr(x$data, "layout")
-}

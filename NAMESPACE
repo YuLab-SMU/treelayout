@@ -7,7 +7,6 @@ export(clade_geometry)
 export(decimal2Date)
 export(getXcoord2)
 export(getYcoord)
-export(get_layout)
 export(layout_names)
 export(network_layout)
 export(re_assign_ycoord_df)
@@ -41,5 +40,4 @@ importFrom(tidytree,
   rootnode,
   sibling
 )
-importFrom(utils,getFromNamespace)
 useDynLib(treelayout, .registration = TRUE)

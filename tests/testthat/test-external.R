@@ -47,5 +47,5 @@ test_that("a valid external layout function is accepted", {
     d <- tree_layout(tr, layout = igraph::layout_with_kk)
     expect_equal(nrow(d), ape::Ntip(tr) + ape::Nnode(tr))
     expect_true(all(is.finite(d$x)))
-    expect_identical(get_layout(d), "external")
+    expect_identical(attr(d, "layout"), "external")
 })

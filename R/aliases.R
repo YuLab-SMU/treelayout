@@ -7,10 +7,6 @@ getRoot <- tidytree::rootnode
 #' @noRd
 get.tree <- tidytree::as.phylo
 
-## S3 methods for tbl_tree are not exported by tidytree; the layout code calls
-## them directly on a node table, so bind the names here.
-#' @noRd
-.child.tbl_tree <- utils::getFromNamespace("child.tbl_tree", "tidytree")
-
-#' @noRd
-.parent.tbl_tree <- utils::getFromNamespace("parent.tbl_tree", "tidytree")
+## S3 methods for tbl_tree are dispatched through the tidytree generics
+## child()/parent() (imported below); the layout code calls the generics, so
+## no direct method bindings are needed here.

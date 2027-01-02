@@ -63,7 +63,7 @@ tree_layout(tr, layout = igraph::layout_with_kk)
 The layout used is recorded on the result:
 
 ```r
-get_layout(tree_layout(tr, layout = "circular"))
+attr(tree_layout(tr, layout = "circular"), "layout")
 #> [1] "circular"
 ```
 

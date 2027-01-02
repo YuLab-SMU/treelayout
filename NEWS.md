@@ -1,5 +1,8 @@
 # treelayout 0.1.2.007
 
++ drop the unused `.child.tbl_tree`/`.parent.tbl_tree` `getFromNamespace()` bindings; layout code already calls the `child()`/`parent()` generics (2027-01-02)
++ require tidytree >= 0.5.0.001 for the `tidynetwork` objects `network_layout()` accepts (2027-01-02)
++ `get_layout()` is removed; read the layout name with `attr(x, "layout")` instead. The attribute is unchanged, and ggtree's own `get_layout()` (plot render mode) is unaffected (2027-01-02)
 + the daylight fast path keeps the rooted `start` / `end` columns and the exact column order produced by `layoutEqualAngle()`, including trees without branch lengths (2027-01-02)
 + canonicalised node tables are ordered by node id internally and returned in the input node order, so equal-angle coordinates and `yscale` lookups no longer depend on row positions; non-canonical node ids match the equivalent canonical remapping across layouts (2027-01-02)
 + a tree-like input with multiple roots is rejected with a clear error instead of reaching `ape::ladderize()` (2027-01-02)

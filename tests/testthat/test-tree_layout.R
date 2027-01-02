@@ -65,13 +65,10 @@ test_that("a tree class without an as_tibble() method uses the phylo table", {
     expect_equal(treelayout:::node_table_from(tr, tr), tidytree::as_tibble(tr))
 })
 
-test_that("get_layout reads the layout name", {
+test_that("the layout name is recorded as an attribute", {
     tr <- ape::rtree(6)
     res <- tree_layout(tr, layout = "circular")
-    expect_identical(get_layout(res), "circular")
-    ## also works on anything with a $data slot
-    fake <- list(data = res)
-    expect_identical(get_layout(fake), "circular")
+    expect_identical(attr(res, "layout"), "circular")
 })
 
 test_that("unrooted grouping matches the old hard-coded list", {
@@ -161,5 +158,5 @@ test_that("layout 'unrooted' is the daylight method", {
     expect_equal(u$x, d$x)
     expect_equal(u$y, d$y)
     expect_false(isTRUE(all.equal(u$x, r$x)))
-    expect_identical(get_layout(u), "daylight")
+    expect_identical(attr(u, "layout"), "daylight")
 })
