@@ -103,12 +103,14 @@ tree_layout <- function(model, data = NULL,
     ## used to reach as_tibble.default() and fail with "cannot coerce class
     ## 'phylo4' to a data.frame".
     node_map_back <- NULL
+    original_node_order <- NULL
     model_table <- NULL
     if (!inherits(model, "hclust") &&
         inherits(model, c("phylo", "treedata", "tbl_tree"))) {
         model_table <- as_tibble(model)
         cc <- .canonicalize_node_table(model_table)
         if (!is.null(cc$old_of_new)) {
+            original_node_order <- model_table$node
             model <- cc$df
             class(model) <- c("tbl_tree", "tbl_df", "tbl", "data.frame")
             model_table <- cc$df
@@ -226,6 +228,9 @@ tree_layout <- function(model, data = NULL,
     if (!is.null(node_map_back)) {
         res$node <- unname(node_map_back[res$node])
         res$parent <- unname(node_map_back[res$parent])
+        if (!is.null(original_node_order)) {
+            res <- res[match(original_node_order, res$node), , drop = FALSE]
+        }
     }
     if (!inherits(res, "tbl_tree")) {
         class(res) <- c("tbl_tree", class(res))

@@ -38,6 +38,10 @@ node_table_from <- function(model, tree) {
     tip_nodes <- setdiff(node, pvalid)
     internal_nodes <- setdiff(node, tip_nodes)
     root_rows <- which(is.na(parent) | parent == node)
+    if (length(root_rows) > 1L) {
+        stop("Invalid tree: found ", length(root_rows),
+             " roots; a tree must have exactly one root.", call. = FALSE)
+    }
     if (length(tip_nodes) == 0L || length(internal_nodes) == 0L ||
         length(root_rows) == 0L) {
         return(list(df = df, old_of_new = NULL))
@@ -58,6 +62,9 @@ node_table_from <- function(model, tree) {
     id_map <- stats::setNames(new_ids, as.character(old_of_new))
     df$node <- unname(id_map[as.character(node)])
     df$parent <- unname(id_map[as.character(parent)])
+    ## Canonical node tables are ordered by node id; several layout helpers
+    ## index columns by node id as if row == node. Put rows in that order too.
+    df <- df[order(df$node), , drop = FALSE]
     list(df = df, old_of_new = old_of_new)
 }
 
@@ -246,7 +253,6 @@ set_branch_length_cladogram <- function(tree) {
 
     df <- node_table_from(model, tree) |>
         mutate(isTip = !.data$node %in% .data$parent)
-    df$branch.length <- unname(brlen[df$node])
     list(tree = tree, df = df, brlen = brlen,
          root = rootnode(tree), N = N)
 }
@@ -319,16 +325,56 @@ set_branch_length_cladogram <- function(tree) {
         end[children]   <- seg_start + cumsum(alpha)
     }
 
-    df$x <- x
-    df$y <- y
-    df$start <- start
-    df$end <- end
-    df$angle <- angle
-    df$branch.length <- unname(brlen[df$node])
+    node <- df$node
+    df$x <- x[node]
+    df$y <- y[node]
+    df$start <- start[node]
+    df$end <- end[node]
+    df$angle <- angle[node]
+    df$branch.length <- unname(brlen[node])
 
     tree_df <- as_tibble(df)
     class(tree_df) <- c("tbl_tree", class(tree_df))
     tree_df
+}
+
+## The rooted equal-angle sector columns (start, end, angle) for the daylight
+## fast path, without computing the rooted x/y geometry it replaces.
+.equal_angle_sectors <- function(prep) {
+    tree <- prep$tree
+    df <- prep$df
+    root <- prep$root
+    N <- prep$N
+
+    nb.sp <- .count_tips_postorder(tree)
+    tip_count <- nb.sp
+    internal_ids <- df$node[!df$isTip]
+    tip_count[internal_ids] <- tip_count[internal_ids] - 1L
+    nodes <- getNodes_by_postorder(tree)
+    kids <- .children_by_node(tree)
+
+    start <- numeric(N)
+    end <- numeric(N)
+    angle <- numeric(N)
+    end[root] <- 2
+    for (k in seq_along(nodes)) {
+        curNode <- nodes[k]
+        children <- kids[[curNode]]
+        if (length(children) == 0L) next
+        seg_start <- start[curNode]
+        total_angle <- end[curNode] - seg_start
+        alpha <- total_angle * tip_count[children] / tip_count[curNode]
+        seg_offset <- c(0, cumsum(alpha))[seq_along(alpha)]
+        beta <- seg_start + seg_offset + alpha / 2
+        angle[children] <- -90 - 180 * beta * sign(beta - 1)
+        start[children] <- seg_start + seg_offset
+        end[children] <- seg_start + cumsum(alpha)
+    }
+    node <- df$node
+    df$start <- start[node]
+    df$end <- end[node]
+    df$angle <- angle[node]
+    df
 }
 
 layoutEqualAngle <- function(model, branch.length = "branch.length"){
@@ -524,7 +570,7 @@ layoutDaylight <- function(model, branch.length, MAX_COUNT=5, force_iterative = 
     ## layout (O(n log n)) instead; set options(treelayout.daylight.exact_max = Inf)
     ## to always run the iterative passes.
     exact_max <- getOption("treelayout.daylight.exact_max", 1000L)
-    n_tips <- length(prep$tree$tip.label)
+    n_tips <- sum(!prep$df$node %in% prep$df$parent)
     if (!force_iterative && n_tips > exact_max) {
         if (isTRUE(getOption("treelayout.verbose"))) {
             message("daylight: using the O(n) unrooted equal-angle layout (",
@@ -532,13 +578,21 @@ layoutDaylight <- function(model, branch.length, MAX_COUNT=5, force_iterative = 
                     "); pass MAX_COUNT or set options(treelayout.daylight.exact_max = Inf) for the iterative passes")
         }
         tree_df <- prep$df
+        had_branch_length <- "branch.length" %in% names(tree_df)
+        tree_df$branch.length <- unname(prep$brlen[tree_df$node])
         tree_df <- .layout_unrooted_equal_angle(tree_df)
-        ## Keep the auxiliary columns the rooted initializer used to leave in
-        ## the result; they are not meaningful for the unrooted coordinates
-        ## and tree_layout() recomputes angle from the final y.
-        tree_df$start <- NA_real_
-        tree_df$end <- NA_real_
-        tree_df$angle <- NA_real_
+        ## Keep the auxiliary rooted-sector columns the initializer used to
+        ## leave in the result; tree_layout() recomputes angle from final y.
+        sectors <- .equal_angle_sectors(prep)
+        tree_df$start <- sectors$start
+        tree_df$end <- sectors$end
+        tree_df$angle <- sectors$angle
+        if (!had_branch_length) {
+            ## layoutEqualAngle() appends branch.length after the geometry
+            ## columns when the input tree had none; keep that column order.
+            tree_df <- tree_df[, c(setdiff(names(tree_df), "branch.length"),
+                                   "branch.length"), drop = FALSE]
+        }
         tree_df <- as_tibble(tree_df)
         class(tree_df) <- c("tbl_tree", class(tree_df))
         return(tree_df)

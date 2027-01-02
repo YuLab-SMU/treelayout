@@ -1,3 +1,9 @@
+# treelayout 0.1.2.007
+
++ the daylight fast path keeps the rooted `start` / `end` columns and the exact column order produced by `layoutEqualAngle()`, including trees without branch lengths (2027-01-02)
++ canonicalised node tables are ordered by node id internally and returned in the input node order, so equal-angle coordinates and `yscale` lookups no longer depend on row positions; non-canonical node ids match the equivalent canonical remapping across layouts (2027-01-02)
++ a tree-like input with multiple roots is rejected with a clear error instead of reaching `ape::ladderize()` (2027-01-02)
+
 # treelayout 0.1.2.006
 
 + the daylight fast path no longer computes the full rooted equal-angle geometry before switching to the root-independent unrooted layout; it prepares the node table and branch lengths once (2027-01-02)

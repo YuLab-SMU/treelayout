@@ -241,3 +241,60 @@ test_that("direct layoutDaylight matches between R and C++ including angles", {
     expect_identical(r1$y, r2$y)
     expect_identical(r1$angle, r2$angle)
 })
+
+test_that("daylight fast path keeps the rooted sector columns and column order", {
+    old <- options(treelayout.daylight.exact_max = 5)
+    on.exit(options(old), add = TRUE)
+    tr <- ape::stree(8, type = "balanced")
+    fast <- suppressWarnings(tree_layout(tr, layout = "daylight"))
+    eq <- suppressWarnings(tree_layout(tr, layout = "equal_angle"))
+    expect_identical(names(fast), names(eq))
+    expect_equal(fast$start, eq$start, tolerance = 1e-12)
+    expect_equal(fast$end, eq$end, tolerance = 1e-12)
+})
+
+test_that("non-canonical node ids match a canonical remapping across layouts", {
+    nodes <- tibble::tibble(
+        node = 1:6, label = letters[1:6],
+        parent = c(4L, 4L, 5L, 6L, 6L, NA_integer_),
+        branch.length = c(0.2, 0.3, 0.7, 0.5, 0.4, NA_real_),
+        val = seq_len(6)
+    )
+    mp <- stats::setNames(nodes$node * 10L + 1L, nodes$node)
+    nodes$node <- unname(mp[as.character(nodes$node)])
+    nodes$parent <- unname(mp[as.character(nodes$parent)])
+    tt <- structure(nodes, class = c("tbl_tree", "tbl_df", "tbl", "data.frame"))
+
+    cc <- treelayout:::.canonicalize_node_table(tidytree::as_tibble(tt))
+    mapped <- cc$df
+    class(mapped) <- c("tbl_tree", "tbl_df", "tbl", "data.frame")
+
+    for (ly in c("rectangular", "equal_angle", "daylight", "tree_and_leaf")) {
+        a <- suppressMessages(suppressWarnings(tree_layout(tt, layout = ly)))
+        b <- suppressMessages(suppressWarnings(tree_layout(mapped, layout = ly)))
+        b$node <- cc$old_of_new[b$node]
+        b$parent <- cc$old_of_new[b$parent]
+        ord <- match(a$node, b$node)
+        expect_equal(a$x, b$x[ord], tolerance = 1e-12, info = ly)
+        expect_equal(a$y, b$y[ord], tolerance = 1e-12, info = ly)
+    }
+    a <- suppressMessages(suppressWarnings(
+        tree_layout(tt, layout = "rectangular", yscale = "val")))
+    b <- suppressMessages(suppressWarnings(
+        tree_layout(mapped, layout = "rectangular", yscale = "val")))
+    b$node <- cc$old_of_new[b$node]
+    b$parent <- cc$old_of_new[b$parent]
+    ord <- match(a$node, b$node)
+    expect_equal(a$y, b$y[ord], tolerance = 1e-12)
+})
+
+test_that("a tree with multiple roots is rejected clearly", {
+    nodes <- tibble::tibble(
+        node = c(101L, 102L, 103L, 104L, 105L, 106L, 107L),
+        label = letters[1:7],
+        parent = c(106L, 106L, 107L, 107L, 105L, 105L, NA_integer_),
+        branch.length = c(0.2, 0.3, 0.7, 0.5, 0.4, 0.2, NA_real_)
+    )
+    tt <- structure(nodes, class = c("tbl_tree", "tbl_df", "tbl", "data.frame"))
+    expect_error(tree_layout(tt), "multiple|exactly one root|found 2 roots")
+})
