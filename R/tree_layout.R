@@ -103,13 +103,15 @@ tree_layout <- function(model, data = NULL,
     ## used to reach as_tibble.default() and fail with "cannot coerce class
     ## 'phylo4' to a data.frame".
     node_map_back <- NULL
+    model_table <- NULL
     if (!inherits(model, "hclust") &&
         inherits(model, c("phylo", "treedata", "tbl_tree"))) {
-        mt <- as_tibble(model)
-        cc <- .canonicalize_node_table(mt)
+        model_table <- as_tibble(model)
+        cc <- .canonicalize_node_table(model_table)
         if (!is.null(cc$old_of_new)) {
             model <- cc$df
             class(model) <- c("tbl_tree", "tbl_df", "tbl", "data.frame")
+            model_table <- cc$df
             node_map_back <- cc$old_of_new
         }
     }
@@ -118,7 +120,7 @@ tree_layout <- function(model, data = NULL,
         node_table <- as_tibble(x)
     } else {
         x <- as.phylo(model)
-        node_table <- node_table_from(model, x)
+        node_table <- if (!is.null(model_table)) model_table else node_table_from(model, x)
     }
     if (is.null(x$edge) || nrow(x$edge) == 0L) {
         stop("tree_layout() requires a tree with at least one edge; ",

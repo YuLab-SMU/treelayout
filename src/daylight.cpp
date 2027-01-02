@@ -323,22 +323,6 @@ List daylight_round_cpp(NumericVector x_in, NumericVector y_in,
                 x[rr] = cp * dx - sp * dy + px;
                 y[rr] = sp * dx + cp * dy + py;
             }
-            // Keep the angle column in step with the R reference (see
-            // .daylightRotatePoints): after rotating a subtree, recompute each
-            // tip angle from its parent in the new coordinates. tree_layout()
-            // later recomputes all angles through calculate_angle(), but direct
-            // layoutDaylight() calls must match the R path too.
-            for (int q = b_start; q < b_end; ++q) {
-                const int id = flat[q];
-                if (has_children[id]) continue;
-                const int rr = row_of_id[id];
-                const int pid = parent[rr];
-                if (pid == NA_INTEGER || pid == id) continue;
-                const int pr = row_of_id[pid];
-                const double theta =
-                    std::atan2(y[rr] - y[pr], x[rr] - x[pr]) / kPi;
-                angle[rr] = 180.0 * (theta < 0.0 ? 2.0 + theta : theta);
-            }
         }
         total_max += max_change;
     }

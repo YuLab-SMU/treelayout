@@ -224,36 +224,45 @@ set_branch_length_cladogram <- function(tree) {
     kids
 }
 
-layoutEqualAngle <- function(model, branch.length = "branch.length"){
-	tree <- as.phylo(model)
+## Prepare the phylo, node table and branch lengths shared by equal-angle and
+## daylight. Keeping branch lengths indexed by node id lets callers use them
+## without assuming the node table rows are ordered 1..N.
+.equal_angle_prepare <- function(model, branch.length) {
+    tree <- as.phylo(model)
 
-  if (! is.null(tree$edge.length)) {
-      if (anyNA(tree$edge.length)) {
-          warning("'edge.length' contains NA values...\n",
-                  "## setting 'edge.length' of the tree to NULL ",
-                  "automatically when plotting the tree...")
-          tree$edge.length <- NULL
-      }
-  }
+    if (!is.null(tree$edge.length) && anyNA(tree$edge.length)) {
+        warning("'edge.length' contains NA values...\n",
+                "## setting 'edge.length' of the tree to NULL ",
+                "automatically when plotting the tree...")
+        tree$edge.length <- NULL
+    }
 
-  if (is.null(tree$edge.length) || branch.length == "none") {
-      tree <- set_branch_length_cladogram(tree)
-  }
-  N <- getNodeNum(tree)
-  brlen <- numeric(N)
-  brlen[tree$edge[,2]] <- tree$edge.length
+    if (is.null(tree$edge.length) || branch.length == "none") {
+        tree <- set_branch_length_cladogram(tree)
+    }
+    N <- getNodeNum(tree)
+    brlen <- numeric(N)
+    brlen[tree$edge[,2]] <- tree$edge.length
 
-  root <- rootnode(tree)
-  ## Convert Phylo tree to data.frame.
+    df <- node_table_from(model, tree) |>
+        mutate(isTip = !.data$node %in% .data$parent)
+    df$branch.length <- unname(brlen[df$node])
+    list(tree = tree, df = df, brlen = brlen,
+         root = rootnode(tree), N = N)
+}
 
-  df <- node_table_from(model, tree) |>
-      mutate(isTip = ! .data$node %in% .data$parent)
+.layout_equal_angle_geometry <- function(prep) {
+    tree <- prep$tree
+    df <- prep$df
+    brlen <- prep$brlen
+    root <- prep$root
+    N <- prep$N
 
     ## NOTE: Angles (start, end, angle) are in half-rotation units (radians/pi or degrees/180)
 
     ## The geometry is accumulated in plain numeric vectors rather than in
     ## `df`: assigning into a tbl_df row by row costs a method dispatch
-    ## (`[<-.tbl_df` -> `tbl_subassign`) and a data-frame subset for every
+    ## (`[<-.tbl_df` -> `tbl_subassign`) and a data.frame subset for every
     ## single value, which dominated this function (65% of its time in
     ## `Ops.data.frame`).  The vectors are written back once at the end.
     x <- numeric(N)
@@ -263,8 +272,6 @@ layoutEqualAngle <- function(model, branch.length = "branch.length"){
     angle <- numeric(N)
     ## Initialize root node position and angles.
     end[root] <- 2 # 360-degrees
-
-    brlen <- brlen[df$node] # for cladogram
 
     ## Get number of tips for each node in tree. `.count_tips_postorder()`
     ## counts the internal node itself to match offspring(self_include = TRUE),
@@ -317,11 +324,15 @@ layoutEqualAngle <- function(model, branch.length = "branch.length"){
     df$start <- start
     df$end <- end
     df$angle <- angle
-    df$branch.length <- brlen
+    df$branch.length <- unname(brlen[df$node])
 
-  tree_df <- as_tibble(df)
-  class(tree_df) <- c("tbl_tree", class(tree_df))
-  return(tree_df)
+    tree_df <- as_tibble(df)
+    class(tree_df) <- c("tbl_tree", class(tree_df))
+    tree_df
+}
+
+layoutEqualAngle <- function(model, branch.length = "branch.length"){
+    .layout_equal_angle_geometry(.equal_angle_prepare(model, branch.length))
 }
 
 ##' Equal daylight layout method for unrooted trees.
@@ -502,26 +513,38 @@ layoutEqualAngle <- function(model, branch.length = "branch.length"){
 layoutDaylight <- function(model, branch.length, MAX_COUNT=5, force_iterative = FALSE){
 	MINIMUM_AVERAGE_ANGLE_CHANGE <- 0.05
 
-    ## Initialize tree.
-    tree_df <- layoutEqualAngle(model, branch.length)
+    ## Prepare the phylo / node table once. The fast path never needs the
+    ## rooted equal-angle coordinates: it only needs tip counts and branch
+    ## lengths to feed .layout_unrooted_equal_angle(), so computing and then
+    ## discarding the full initialization was wasted work.
+    prep <- .equal_angle_prepare(model, branch.length)
 
     ## The iterative daylight passes scan every node for every internal node.
     ## Above a size threshold, use the root-independent weighted equal-angle
-    ## layout (O(n)) instead; set options(treelayout.daylight.exact_max = Inf)
+    ## layout (O(n log n)) instead; set options(treelayout.daylight.exact_max = Inf)
     ## to always run the iterative passes.
     exact_max <- getOption("treelayout.daylight.exact_max", 1000L)
-    n_tips <- sum(!tree_df$node %in% tree_df$parent)
+    n_tips <- length(prep$tree$tip.label)
     if (!force_iterative && n_tips > exact_max) {
         if (isTRUE(getOption("treelayout.verbose"))) {
             message("daylight: using the O(n) unrooted equal-angle layout (",
                     n_tips, " tips > treelayout.daylight.exact_max = ", exact_max,
                     "); pass MAX_COUNT or set options(treelayout.daylight.exact_max = Inf) for the iterative passes")
         }
+        tree_df <- prep$df
         tree_df <- .layout_unrooted_equal_angle(tree_df)
+        ## Keep the auxiliary columns the rooted initializer used to leave in
+        ## the result; they are not meaningful for the unrooted coordinates
+        ## and tree_layout() recomputes angle from the final y.
+        tree_df$start <- NA_real_
+        tree_df$end <- NA_real_
+        tree_df$angle <- NA_real_
         tree_df <- as_tibble(tree_df)
         class(tree_df) <- c("tbl_tree", class(tree_df))
         return(tree_df)
     }
+
+    tree_df <- .layout_equal_angle_geometry(prep)
 
     if (.daylight_use_cpp()) {
         x <- as.numeric(tree_df$x)
@@ -1345,14 +1368,9 @@ getTreeArcAngles <- function(df, origin_id, subtree) {
   df$x[node_rows] <- cospitheta * delta_x - sinpitheta * delta_y + pivot_x
   df$y[node_rows] <- sinpitheta * delta_x + cospitheta * delta_y + pivot_y
 
-  tip_nodes <- nodes[cache$is_tip[nodes]]
-  if (length(tip_nodes) > 0L) {
-    tip_rows <- cache$row_index[tip_nodes]
-    parent_rows <- cache$row_index[df$parent[tip_rows]]
-    theta <- getNodeAngle.vector(df$x[parent_rows], df$y[parent_rows], df$x[tip_rows], df$y[tip_rows])
-    df$angle[tip_rows] <- 180 * ifelse(theta < 0, 2 + theta, theta)
-  }
-
+  ## The angle column is recomputed from the final coordinates by
+  ## calculate_angle() in tree_layout(); rotating it here was wasted work and
+  ## made the direct layoutDaylight() angle differ from the compiled path.
   df
 }
 ##'

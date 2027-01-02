@@ -1,3 +1,9 @@
+# treelayout 0.1.2.006
+
++ the daylight fast path no longer computes the full rooted equal-angle geometry before switching to the root-independent unrooted layout; it prepares the node table and branch lengths once (2027-01-02)
++ equal-angle preparation keeps branch lengths indexed by node id, so node tables whose rows are not ordered by id use the right edge lengths; `tree_layout()` reuses its node table instead of calling `as_tibble()` twice (2027-01-02)
++ removed redundant per-rotation tip-angle updates from both the R and C++ daylight rotation paths (`calculate_angle()` recomputes the final angles), keeping direct `layoutDaylight()` x/y/angle parity while recovering iterative daylight speed (2027-01-02)
+
 # treelayout 0.1.2.005
 
 + `tree_layout()` canonicalises non-canonical tidy-tree node ids internally and maps the result back, preventing `ape::ladderize()` / `ape::node.depth()` segfaults; single-node trees, non-finite edge lengths, non-finite external layout coordinates and empty `multiPhylo` inputs are handled with clear errors or warnings (2027-01-02)
