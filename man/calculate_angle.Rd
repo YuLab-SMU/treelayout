@@ -7,14 +7,14 @@
 calculate_angle(data)
 }
 \arguments{
-\item{data}{a node table with \code{x}, \code{y}, \code{node} and \code{parent} columns.}
+\item{data}{a node table with a \code{y} column.}
 }
 \value{
 the node table with an \code{angle} column added.
 }
 \description{
 Adds an \code{angle} column holding the label angle for every node, derived from
-the node's position and its parent.
+the node's \code{y} coordinate (the layout's vertical position).
 }
 \examples{
 d <- tree_layout(ape::rtree(6), layout = "circular")

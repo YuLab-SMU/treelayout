@@ -255,7 +255,7 @@ network_layout <- function(model, layout = NULL,
         if (anyNA(s) || any(!s %in% tip_ids))
             stop("split ", p, " must contain only tip node ids",
                  call. = FALSE)
-        splits_can[[p]] <- unname(id_map[as.character(s)])
+        splits_can[[p]] <- sort(unname(id_map[as.character(s)]))
     }
 
     cycle <- attr(splits, "cycle")
@@ -298,8 +298,11 @@ network_layout <- function(model, layout = NULL,
     angle <- numeric(length(splits))
     for (p in seq_along(splits)) {
         s <- splits_can[[p]]
+        ## A split is a set: decide the orientation from membership of tip 1
+        ## (not from the first stored element), and use the sorted members so
+        ## reordering the vector cannot flip the split or change the mean.
         if (2L * length(s) > n ||
-            (2L * length(s) == n && s[1L] != 1L)) {
+            (2L * length(s) == n && !(1L %in% s))) {
             s <- setdiff(seq_len(n), s)
         }
         if (!length(s))

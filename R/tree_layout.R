@@ -78,7 +78,7 @@ tree_layout <- function(model, data = NULL,
     if (inherits(model, c("multiPhylo", "treedataList"))) {
         return(.layout_multi(model, data, layout, ladderize, right,
                              branch.length, mrsd, as.Date, yscale,
-                             root.position, ...))
+                             root.position, hang, ...))
     }
 
     ## a function means an external layout (e.g. igraph::layout_with_kk)
@@ -102,12 +102,27 @@ tree_layout <- function(model, data = NULL,
     ## (phylo4, phylog, igraph, ...) are built from `x`; as_tibble() on them
     ## used to reach as_tibble.default() and fail with "cannot coerce class
     ## 'phylo4' to a data.frame".
+    node_map_back <- NULL
+    if (!inherits(model, "hclust") &&
+        inherits(model, c("phylo", "treedata", "tbl_tree"))) {
+        mt <- as_tibble(model)
+        cc <- .canonicalize_node_table(mt)
+        if (!is.null(cc$old_of_new)) {
+            model <- cc$df
+            class(model) <- c("tbl_tree", "tbl_df", "tbl", "data.frame")
+            node_map_back <- cc$old_of_new
+        }
+    }
     if (inherits(model, "hclust")) {
         x <- .as.phylo.hclust2(model, hang = hang)
         node_table <- as_tibble(x)
     } else {
         x <- as.phylo(model)
         node_table <- node_table_from(model, x)
+    }
+    if (is.null(x$edge) || nrow(x$edge) == 0L) {
+        stop("tree_layout() requires a tree with at least one edge; ",
+             "got a single-node tree.", call. = FALSE)
     }
     if (ladderize == TRUE) {
         x <- ladderize(x, right = right)
@@ -117,12 +132,26 @@ tree_layout <- function(model, data = NULL,
     ## they always got, minus the NA branch lengths that would make them
     ## emit the warning a second time.
     na_free_model <- model
-    if (!is.null(x$edge.length) && anyNA(x$edge.length)) {
-        warning("'edge.length' contains NA values...\n",
-                "## setting 'edge.length' to NULL automatically")
-        x$edge.length <- NULL
-        if (inherits(na_free_model, "phylo")) {
-            na_free_model$edge.length <- NULL
+    if (!is.null(x$edge.length)) {
+        has_na <- anyNA(x$edge.length)
+        has_inf <- !has_na && any(!is.finite(x$edge.length))
+        if (has_na || has_inf) {
+            if (has_na) {
+                warning("'edge.length' contains NA values...\n",
+                        "## setting 'edge.length' to NULL automatically")
+            } else {
+                warning("'edge.length' contains non-finite values...\n",
+                        "## setting 'edge.length' to NULL automatically")
+            }
+            x$edge.length <- NULL
+            if (inherits(na_free_model, "phylo")) {
+                na_free_model$edge.length <- NULL
+            } else if (inherits(na_free_model, "treedata")) {
+                na_free_model@phylo$edge.length <- NULL
+            } else if (is.data.frame(na_free_model) &&
+                       "branch.length" %in% names(na_free_model)) {
+                na_free_model$branch.length <- NULL
+            }
         }
     }
 
@@ -180,16 +209,22 @@ tree_layout <- function(model, data = NULL,
         res <- scaleX_by_time_from_mrsd(res, mrsd, as.Date)
     }
 
+    res <- scaleY(as.phylo(model), res, yscale, layout, ...)
+    res <- adjust_hclust_tip_edge_len(res, x, layout, branch.length)
+
+    ## Compute angles after yscale so they describe the final coordinates.
     if (layout == "slanted") {
         res <- add_angle_slanted(res)
     } else {
         res <- calculate_angle(res)
     }
-    res <- scaleY(as.phylo(model), res, yscale, layout, ...)
-    res <- adjust_hclust_tip_edge_len(res, x, layout, branch.length)
     ## The layout helpers already mark their result as a tbl_tree, so adding the
     ## class unconditionally stacks it twice ("tbl_tree" "tbl_tree" "tbl_df" ...),
     ## which breaks any exact class() comparison. Only add it when missing.
+    if (!is.null(node_map_back)) {
+        res$node <- unname(node_map_back[res$node])
+        res$parent <- unname(node_map_back[res$parent])
+    }
     if (!inherits(res, "tbl_tree")) {
         class(res) <- c("tbl_tree", class(res))
     }
@@ -232,6 +267,10 @@ tree_layout <- function(model, data = NULL,
         stop("Layout function returned ", nrow(xy), " coordinates for a tree with ",
              Nnode(x, internal.only = FALSE), " nodes.", call. = FALSE)
     }
+    if (any(!is.finite(xy))) {
+        stop("A layout function must return finite x and y coordinates.",
+             call. = FALSE)
+    }
     df <- node_table |>
         mutate(isTip = !.data$node %in% .data$parent)
     xypos <- tibble(node = seq_len(nrow(xy)),
@@ -248,12 +287,29 @@ tree_layout <- function(model, data = NULL,
 #' @noRd
 .layout_multi <- function(model, data, layout, ladderize, right,
                           branch.length, mrsd, as.Date, yscale,
-                          root.position, ...) {
+                          root.position, hang = 0.1, ...) {
+    ly <- if (is.function(layout)) {
+        "external"
+    } else {
+        matched <- match.arg(layout, layout_names())
+        if (identical(matched, "unrooted")) "daylight" else matched
+    }
+    if (length(model) == 0L) {
+        out <- tibble::tibble(
+            node = integer(), parent = integer(),
+            x = numeric(), y = numeric(), branch = numeric(),
+            angle = numeric(), isTip = logical(), label = character(),
+            .id = factor()
+        )
+        class(out) <- c("tbl_tree", "tbl_df", "tbl", "data.frame")
+        attr(out, "layout") <- ly
+        return(out)
+    }
     df.list <- lapply(model, function(x) {
         tree_layout(x, data, layout = layout, ladderize = ladderize,
                     right = right, branch.length = branch.length,
                     mrsd = mrsd, as.Date = as.Date, yscale = yscale,
-                    root.position = root.position, ...)
+                    root.position = root.position, hang = hang, ...)
     })
     ids <- if (is.null(names(model))) paste0("Tree #", seq_along(model)) else names(model)
     names(df.list) <- ids
@@ -264,7 +320,7 @@ tree_layout <- function(model, data = NULL,
     df$.id <- factor(rep(ids, times = vapply(df.list, nrow, integer(1))),
                      levels = ids)
     ## rbind() kept the layout attribute of the first tree only
-    attr(df, "layout") <- if (is.function(layout)) "external" else layout
+    attr(df, "layout") <- ly
     df
 }
 

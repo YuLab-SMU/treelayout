@@ -1,9 +1,9 @@
 #' Calculate angle coordinates for circular layouts
 #'
 #' Adds an `angle` column holding the label angle for every node, derived from
-#' the node's position and its parent.
+#' the node's `y` coordinate (the layout's vertical position).
 #'
-#' @param data a node table with `x`, `y`, `node` and `parent` columns.
+#' @param data a node table with a `y` column.
 #' @return the node table with an `angle` column added.
 #' @examples
 #' d <- tree_layout(ape::rtree(6), layout = "circular")

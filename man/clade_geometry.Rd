@@ -2,10 +2,7 @@
 % Please edit documentation in R/coords.R
 \name{clade_geometry}
 \alias{clade_geometry}
-\title{One call instead of three. Returns the left and right boundary angles of
-the clade subtree, the largest distance from \code{node} to any node inside
-the clade, and the largest distance from the root of the whole tree to
-any node -- the two radii the clade label / hilight code needs.}
+\title{Clade geometry}
 \usage{
 clade_geometry(data, node)
 }

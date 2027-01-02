@@ -87,13 +87,14 @@ Not every layout is interchangeable.
 
 | Layout | `x` encodes | tips on evenly spaced `y` |
 |---|---|---|
-| `rectangular`, `slanted`, `circular`, `fan`, `dendrogram`, `ellipse`, `roundrect`, `tidy` | branch length | yes |
+| `rectangular`, `slanted`, `circular`, `fan`, `inward_circular`, `radial`, `dendrogram`, `ellipse`, `roundrect` | branch length | yes |
+| `tidy` | branch length | no |
 | `equal_angle`, `daylight`, `ape`, `tree_and_leaf` (unrooted) | arbitrary | **no** |
 | any external `igraph` layout | arbitrary | **no** |
 
-Only the first group keeps one tip per row, so only it can be combined
-with panels that align to each tip (a heat map beside the tree, say).
-You can check before drawing:
+Only the layouts in the first group place tips on distinct, evenly spaced
+`y` rows, so only they reliably align with panels that assume one row per
+tip (a heat map beside the tree, say). You can check before drawing:
 
 ```r
 tip_rows_even <- function(d) {

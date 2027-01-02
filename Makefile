@@ -15,11 +15,18 @@ rd:
 	Rscript -e 'roxygen2::roxygenise(".")'
 
 readme:
-	Rscript -e 'rmarkdown::render("README.Rmd", encoding="UTF-8")'
+	@if [ -f README.Rmd ]; then \
+		Rscript -e 'rmarkdown::render("README.Rmd", encoding="UTF-8")'; \
+	else \
+		echo "README.Rmd not found; keeping README.md"; \
+	fi
 
 sticker:
-	Rscript -e 'source("ggtree_sticker.R")';
-	rm Rplots.pdf
+	@if [ -f ggtree_sticker.R ]; then \
+		Rscript -e 'source("ggtree_sticker.R")' && rm -f Rplots.pdf; \
+	else \
+		echo "ggtree_sticker.R not found; skipping sticker"; \
+	fi
 
 build:
 	#cd ..;\

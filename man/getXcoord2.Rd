@@ -7,7 +7,7 @@
 getXcoord2(x, root, parent, child, len, start = 0, rev = FALSE)
 }
 \arguments{
-\item{x}{numeric vector indexed by node id; the first entry is overwritten
+\item{x}{numeric vector indexed by node id; the \code{root} entry is overwritten
 with \code{start}.}
 
 \item{root}{node id to start from.}

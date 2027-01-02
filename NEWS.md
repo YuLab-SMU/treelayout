@@ -1,3 +1,13 @@
+# treelayout 0.1.2.005
+
++ `tree_layout()` canonicalises non-canonical tidy-tree node ids internally and maps the result back, preventing `ape::ladderize()` / `ape::node.depth()` segfaults; single-node trees, non-finite edge lengths, non-finite external layout coordinates and empty `multiPhylo` inputs are handled with clear errors or warnings (2027-01-02)
++ equal-angle layout divides a parent span among descendant tips only (no internal self-count), the unrooted equal-angle fast path is root-independent, `tree_and_leaf` pins a canonical tip and contracts an artificial degree-2 root, and star / all-coincident starts use exact relaxation (2027-01-02)
++ the Barnes-Hut quadtree no longer drops forces from partially filled internal nodes or from large coincident clusters, and the R exact loop matches the C++ loop bit for bit (2027-01-02)
++ `Date2decimal()` / `decimal2Date()` handle leap and century years, `slanted` angles use the geometric `atan2()` direction and work with `mrsd`/`as.Date = TRUE`, and angles are computed after `yscale` (2027-01-02)
++ `hang = 0` / negative `hang` now act on hclust tip edges and `hang` is forwarded for tree lists; `re_assign_ycoord_df()` respects `currentNode`; `clade_geometry()` finds the root by node id; `getYcoord()` validates `tip.order` (2027-01-02)
++ `daylight_round_cpp()` validates node/parent ids and keeps the direct `layoutDaylight()` angle column in sync with the R reference; `layout = "ape"` reports a clear error for trees too deep for recursive `ape::unrooted.xy()` (2027-01-02)
++ split-network layout orientation is independent of split member order; `multiPhylo` records the effective layout name; `calculate_branch_mid()` uses `.layout_names$unrooted`; README, man pages and Makefile targets were updated (2027-01-02)
+
 # treelayout 0.1.2.004
 
 + `network_layout()` now supports `layout = "slanted"` for explicit networks (same node coordinates as rectangular, drawn with straight connections) (2026-12-19, Sat)

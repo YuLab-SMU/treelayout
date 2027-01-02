@@ -16,6 +16,51 @@ node_table_from <- function(model, tree) {
     }
 }
 
+## Make node ids acceptable to ape: tips 1..n_tip, internal n_tip+1..n with
+## the root at n_tip+1. tidytree allows arbitrary positive ids (and networks
+## use non-canonical ids routinely); ape::ladderize() / node.depth() assume
+## the canonical scheme and can segfault otherwise. Returns the remapped
+## table and `old_of_new` (NULL when the input was already canonical), so the
+## caller can map the result back to the original ids.
+.canonicalize_node_table <- function(df) {
+    if (!all(c("node", "parent") %in% names(df))) {
+        return(list(df = df, old_of_new = NULL))
+    }
+    node <- as.integer(df$node)
+    parent <- as.integer(df$parent)
+    if (length(node) == 0L || anyNA(node) || anyDuplicated(node)) {
+        return(list(df = df, old_of_new = NULL))
+    }
+    pvalid <- parent[!is.na(parent) & parent != node]
+    if (any(!pvalid %in% node)) {
+        return(list(df = df, old_of_new = NULL))
+    }
+    tip_nodes <- setdiff(node, pvalid)
+    internal_nodes <- setdiff(node, tip_nodes)
+    root_rows <- which(is.na(parent) | parent == node)
+    if (length(tip_nodes) == 0L || length(internal_nodes) == 0L ||
+        length(root_rows) == 0L) {
+        return(list(df = df, old_of_new = NULL))
+    }
+    root_old <- node[root_rows[1L]]
+    n_tip <- length(tip_nodes)
+    n_int <- length(internal_nodes)
+    canonical <- setequal(tip_nodes, seq_len(n_tip)) &&
+        setequal(internal_nodes, seq.int(n_tip + 1L, n_tip + n_int)) &&
+        identical(as.integer(root_old), as.integer(n_tip + 1L))
+    if (canonical) {
+        return(list(df = df, old_of_new = NULL))
+    }
+    tip_order <- node[node %in% tip_nodes]
+    int_order <- c(root_old, internal_nodes[internal_nodes != root_old])
+    old_of_new <- c(tip_order, int_order)
+    new_ids <- seq_along(old_of_new)
+    id_map <- stats::setNames(new_ids, as.character(old_of_new))
+    df$node <- unname(id_map[as.character(node)])
+    df$parent <- unname(id_map[as.character(parent)])
+    list(df = df, old_of_new = old_of_new)
+}
+
 ##' @importFrom ape reorder.phylo
 layout.unrooted <- function(model, branch.length="branch.length", layout.method="equal_angle", MAX_COUNT=5, ...) {
 
@@ -221,8 +266,14 @@ layoutEqualAngle <- function(model, branch.length = "branch.length"){
 
     brlen <- brlen[df$node] # for cladogram
 
-    ## Get number of tips for each node in tree.
+    ## Get number of tips for each node in tree. `.count_tips_postorder()`
+    ## counts the internal node itself to match offspring(self_include = TRUE),
+    ## but each parent's angular span must be divided among its descendant
+    ## tips only; subtract that extra self count here.
     nb.sp <- .count_tips_postorder(tree)
+    tip_count <- nb.sp
+    internal_ids <- df$node[!df$isTip]
+    tip_count[internal_ids] <- tip_count[internal_ids] - 1L
     ## Get list of node id's.
     nodes <- getNodes_by_postorder(tree)
 
@@ -233,7 +284,7 @@ layoutEqualAngle <- function(model, branch.length = "branch.length"){
     for (k in seq_along(nodes)) {
         curNode <- nodes[k]
         ## Get number of tips for current node.
-        curNtip <- nb.sp[curNode]
+        curNtip <- tip_count[curNode]
         ## Get array of child node indexes of current node.
         children <- kids[[curNode]]
         if (length(children) == 0L) next
@@ -245,7 +296,7 @@ layoutEqualAngle <- function(model, branch.length = "branch.length"){
         cur_y <- y[curNode]
 
         ## vectorised over the children of this node
-        alpha <- total_angle * nb.sp[children] / curNtip
+        alpha <- total_angle * tip_count[children] / curNtip
         ## cumulative start of each child segment within the parent's span
         seg_offset <- c(0, cumsum(alpha))[seq_along(alpha)]
         ## beta = angle of line from parent node to i-th child
@@ -294,12 +345,17 @@ layoutEqualAngle <- function(model, branch.length = "branch.length"){
 ##'
 ##' ```
 ##' @noRd
-## Root-independent weighted equal-angle layout, O(n). Used by
+## Root-independent weighted equal-angle layout, O(n log n). Used by
 ## layoutDaylight() for trees above options("treelayout.daylight.exact_max")
-## where the iterative daylight passes (O(n^2) per round) are prohibitive.
-## Each unrooted node gives every incident branch a wedge proportional to the
-## number of tips on that side of the edge; the layout is deterministic and
-## independent of where the tree is rooted.
+## where the iterative daylight passes (O(n^2) per round) are
+## prohibitive.
+##
+## Each unrooted node divides its full turn among its incident branches in
+## proportion to the number of tips on that side of the edge. The cyclic order
+## of incident branches is fixed by the minimum tip rank in each branch, which
+## depends only on the unrooted tree and its tip labels -- not on where the
+## input tree happens to be rooted -- so re-rooting only translates/rotates
+## (and at most reflects) the result.
 .layout_unrooted_equal_angle <- function(df) {
     node <- as.integer(df$node)
     parent <- as.integer(df$parent)
@@ -307,10 +363,10 @@ layoutEqualAngle <- function(model, branch.length = "branch.length"){
     max_id <- max(node)
     row_of_id <- integer(max_id)
     row_of_id[node] <- seq_len(n)
-    bl <- df$branch.length
+    bl <- if ("branch.length" %in% names(df)) df$branch.length else rep(1, n)
 
     has_parent <- !is.na(parent) & parent != node
-    kids <- vector("list", max_id)
+    kids <- vector("list", max_id + 1L)
     if (any(has_parent)) {
         sp <- split(node[has_parent], parent[has_parent])
         idx <- as.integer(names(sp))
@@ -333,30 +389,109 @@ layoutEqualAngle <- function(model, branch.length = "branch.length"){
     }
     ord <- ord[seq_len(tail)]
 
-    size <- integer(max_id)
+    size <- integer(max_id + 1L)
     for (i in rev(seq_along(ord))) {
         id <- ord[i]
         ch <- kids[[id]]
         size[id] <- if (length(ch)) sum(size[ch]) else 1L
     }
     total <- size[root]
+    if (total <= 0L) return(df)
 
-    x <- numeric(max_id)
-    y <- numeric(max_id)
-    dir_to_parent <- rep(NA_real_, max_id)
+    ## A rank per tip from its label (fallback: node id), invariant under
+    ## re-rooting. Incident branches at a node have disjoint tip sets, hence
+    ## distinct minimum ranks, which gives a deterministic cyclic order.
+    tip_nodes <- node[lengths(kids[node]) == 0L]
+    label_node <- rep(NA_character_, max_id + 1L)
+    if ("label" %in% names(df)) {
+        label_node[node] <- as.character(df$label)
+    }
+    lab <- label_node[tip_nodes]
+    tip_order <- order(is.na(lab), lab, tip_nodes)
+    rank_tip <- integer(max_id + 1L)
+    rank_tip[tip_nodes[tip_order]] <- seq_along(tip_nodes)
+
+    min_sub <- integer(max_id + 1L)
+    for (i in rev(seq_along(ord))) {
+        id <- ord[i]
+        ch <- kids[[id]]
+        min_sub[id] <- if (length(ch)) min(min_sub[ch]) else rank_tip[id]
+    }
+    min_out <- integer(max_id + 1L)
+    min_out[root] <- 0L
+    inf_rank <- .Machine$integer.max
+    for (id in ord) {
+        ch <- kids[[id]]
+        if (!length(ch)) next
+        base <- min_out[id]
+        m1 <- if (base > 0L) base else inf_rank
+        if (length(ch) == 2L) {
+            k1 <- min_sub[ch[1L]]
+            k2 <- min_sub[ch[2L]]
+            min_out[ch[1L]] <- if (k2 < m1) k2 else m1
+            min_out[ch[2L]] <- if (k1 < m1) k1 else m1
+        } else {
+            m2 <- inf_rank
+            idx1 <- 0L
+            for (j in seq_along(ch)) {
+                v <- min_sub[ch[j]]
+                if (v < m1) {
+                    m2 <- m1
+                    m1 <- v
+                    idx1 <- j
+                } else if (v < m2) {
+                    m2 <- v
+                }
+            }
+            for (j in seq_along(ch)) {
+                min_out[ch[j]] <- if (j == idx1) m2 else m1
+            }
+        }
+    }
+
+    x <- numeric(max_id + 1L)
+    y <- numeric(max_id + 1L)
+    dir_to_parent <- rep(NA_real_, max_id + 1L)
     two_pi <- 2 * pi
     for (id in ord) {
         ch <- kids[[id]]
         if (!length(ch)) next
-        cur <- if (id == root) 0 else dir_to_parent[id] + pi * (total - size[id]) / total
-        for (c in ch) {
-            alpha <- two_pi * size[c] / total
-            d <- cur + alpha / 2
-            dir_to_parent[c] <- d + pi
-            r <- row_of_id[c]
-            x[c] <- x[id] + bl[r] * cos(d)
-            y[c] <- y[id] + bl[r] * sin(d)
-            cur <- cur + alpha
+        p_row <- row_of_id[id]
+        p <- parent[p_row]
+        has_p <- !is.na(p) && p != id
+        keys <- min_sub[ch]
+        if (!has_p) {
+            o <- if (length(ch) == 2L) {
+                if (keys[1L] < keys[2L]) c(1L, 2L) else c(2L, 1L)
+            } else order(keys)
+            cid <- ch[o]
+            alpha <- two_pi * size[cid] / total
+            d <- cumsum(c(0, alpha))[seq_along(alpha)] + alpha / 2
+            dir_to_parent[cid] <- d + pi
+            r <- row_of_id[cid]
+            x[cid] <- x[id] + bl[r] * cos(d)
+            y[cid] <- y[id] + bl[r] * sin(d)
+        } else {
+            w_parent <- two_pi * (total - size[id]) / total
+            pk <- min_out[id]
+            o <- if (length(ch) == 2L) {
+                o2 <- if (keys[1L] < keys[2L]) c(1L, 2L) else c(2L, 1L)
+                if (keys[o2[1L]] < pk && pk < keys[o2[2L]]) o2[2:1] else o2
+            } else {
+                o2 <- order(keys)
+                pos <- sum(keys[o2] < pk)
+                if (pos > 0L && pos < length(o2)) {
+                    c(o2[(pos + 1L):length(o2)], o2[seq_len(pos)])
+                } else o2
+            }
+            cid <- ch[o]
+            alpha <- two_pi * size[cid] / total
+            cur <- dir_to_parent[id] + w_parent / 2
+            d <- cumsum(c(cur, alpha))[seq_along(alpha)] + alpha / 2
+            dir_to_parent[cid] <- d + pi
+            r <- row_of_id[cid]
+            x[cid] <- x[id] + bl[r] * cos(d)
+            y[cid] <- y[id] + bl[r] * sin(d)
         }
     }
     df$x <- x[node]
@@ -506,6 +641,7 @@ layoutTreeAndLeaf <- function(model,
 
     cache <- .treeAndLeafBuildCache(tree_df)
     if (length(cache$tip_rows) <= 1L) {
+        tree_df <- .applyTreeAndLeafContraction(tree_df, cache)
         tree_df <- as_tibble(tree_df)
         class(tree_df) <- c("tbl_tree", class(tree_df))
         return(tree_df)
@@ -513,8 +649,18 @@ layoutTreeAndLeaf <- function(model,
 
     positions <- as.matrix(tree_df[, c("x", "y")])
     pos_scale <- max(diff(range(positions[, 1])), diff(range(positions[, 2])))
+    initial_span <- pos_scale
     if (!is.finite(pos_scale) || pos_scale <= 0) pos_scale <- 1
     tol_abs <- tol * pos_scale
+    ## Barnes-Hut approximation relies on the tips being spread out. On a
+    ## degenerate all-coincident start or a star (where the quadtree accepts
+    ## almost nothing) use the exact pairwise forces: it is both the
+    ## reference result and faster than walking the tree.
+    relax_theta <- theta
+    if ((!is.finite(initial_span) || initial_span <= 1e-12) ||
+        isTRUE(cache$is_star)) {
+        relax_theta <- 0
+    }
 
     ## The relaxation loop has a compiled version (src/tree_and_leaf.cpp).
     ## Forces here are sums of element-wise contributions, so unlike the
@@ -527,10 +673,11 @@ layoutTreeAndLeaf <- function(model,
                  anchor_force = anchor_force, internal_anchor = internal_anchor,
                  outward_force = outward_force, step = step,
                  cooling = cooling, tol = tol_abs, max_iter = max_iter,
-                 theta = theta)
+                 theta = relax_theta)
         )
         tree_df$x <- relaxed[, 1]
         tree_df$y <- relaxed[, 2]
+        tree_df <- .applyTreeAndLeafContraction(tree_df, cache)
         tree_df <- as_tibble(tree_df)
         class(tree_df) <- c("tbl_tree", class(tree_df))
         return(tree_df)
@@ -546,24 +693,37 @@ layoutTreeAndLeaf <- function(model,
         tip_rows <- cache$tip_rows
         tip_weights <- 0.5 + cache$depth_norm[tip_rows]
         n_tips <- length(tip_rows)
+        ## Pair-by-pair in the same order as src/tree_and_leaf.cpp's exact
+        ## loop. The old colSums() form differed in the last bits, which a
+        ## symmetric star tree amplifies exponentially over iterations; this
+        ## keeps the R reference and the compiled exact path bit-identical.
         for (i in seq_len(n_tips - 1L)) {
             row_i <- tip_rows[i]
-            other_rows <- tip_rows[(i + 1L):n_tips]
-            delta <- sweep(positions[other_rows, , drop = FALSE], 2, positions[row_i, ], FUN = "-")
-            dist2 <- rowSums(delta^2)
-            zero_idx <- dist2 < 1e-12
-            if (any(zero_idx)) {
-                delta[zero_idx, ] <- .treeAndLeafFallbackDirections(
-                    cache$node_ids[row_i],
-                    cache$node_ids[other_rows[zero_idx]]
-                )
-                dist2[zero_idx] <- rowSums(delta[zero_idx, , drop = FALSE]^2)
+            xi <- positions[row_i, 1L]
+            yi <- positions[row_i, 2L]
+            wi <- tip_weights[i]
+            id_i <- cache$node_ids[row_i]
+            for (j in (i + 1L):n_tips) {
+                row_j <- tip_rows[j]
+                dx <- positions[row_j, 1L] - xi
+                dy <- positions[row_j, 2L] - yi
+                dist2 <- dx * dx + dy * dy
+                if (dist2 < 1e-12) {
+                    angle <- (((as.numeric(id_i) + as.numeric(cache$node_ids[row_j])) *
+                              0.618033988749895) %% 1) * 2 * pi
+                    dx <- cos(angle)
+                    dy <- sin(angle)
+                    dist2 <- dx * dx + dy * dy
+                }
+                dist <- sqrt(dist2)
+                magnitude <- leaf_force * (wi + tip_weights[j]) / (dist2 + 1e-6)
+                cx <- dx / dist * magnitude
+                cy <- dy / dist * magnitude
+                forces[row_i, 1L] <- forces[row_i, 1L] - cx
+                forces[row_i, 2L] <- forces[row_i, 2L] - cy
+                forces[row_j, 1L] <- forces[row_j, 1L] + cx
+                forces[row_j, 2L] <- forces[row_j, 2L] + cy
             }
-            dist <- sqrt(dist2)
-            magnitude <- leaf_force * (tip_weights[i] + tip_weights[(i + 1L):n_tips]) / (dist2 + 1e-6)
-            contribution <- delta / dist * magnitude
-            forces[row_i, ] <- forces[row_i, ] - colSums(contribution)
-            forces[other_rows, ] <- forces[other_rows, ] + contribution
         }
 
         for (edge_idx in seq_along(cache$edge_child_rows)) {
@@ -615,8 +775,22 @@ layoutTreeAndLeaf <- function(model,
 
     tree_df$x <- positions[, 1]
     tree_df$y <- positions[, 2]
+    tree_df <- .applyTreeAndLeafContraction(tree_df, cache)
     tree_df <- as_tibble(tree_df)
     class(tree_df) <- c("tbl_tree", class(tree_df))
+    tree_df
+}
+
+## Replace any suppressed degree-2 root row with the point on the final edge
+## between its two neighbours, preserving the initial distance ratio.
+.applyTreeAndLeafContraction <- function(tree_df, cache) {
+    r <- cache$contract_row
+    if (is.null(r) || is.na(r)) return(tree_df)
+    a <- cache$contract_a
+    b <- cache$contract_b
+    t <- cache$contract_t
+    tree_df$x[r] <- (1 - t) * tree_df$x[a] + t * tree_df$x[b]
+    tree_df$y[r] <- (1 - t) * tree_df$y[a] + t * tree_df$y[b]
     tree_df
 }
 
@@ -628,14 +802,74 @@ layoutTreeAndLeaf <- function(model,
     row_index <- rep.int(NA_integer_, max_node)
     row_index[node_ids] <- seq_len(n_nodes)
 
-    root_row <- which(is.na(parent_ids) | parent_ids == node_ids)[1]
-    if (length(root_row) == 0L || is.na(root_row)) {
-        stop("Unable to determine the tree root for `tree_and_leaf` layout.")
+    ## Pin and orient the relaxation at a canonical tip (smallest label, then
+    ## node id) instead of the input tree's root. Anchor / outward forces and
+    ## depth_norm then depend only on the unrooted tree, so re-rooting the
+    ## input changes the layout only by a rigid motion.
+    tip_rows <- which(df$isTip)
+    if (length(tip_rows) == 0L) tip_rows <- seq_len(n_nodes)
+    labs <- if ("label" %in% names(df)) {
+        as.character(df$label[tip_rows])
+    } else {
+        rep(NA_character_, length(tip_rows))
     }
+    root_row <- tip_rows[order(is.na(labs), labs, node_ids[tip_rows])[1L]]
 
     parent_rows <- row_index[parent_ids]
-    edge_child_rows <- setdiff(seq_len(n_nodes), root_row)
-    edge_parent_rows <- parent_rows[edge_child_rows]
+    orig_root <- which(is.na(parent_ids) | parent_ids == node_ids)[1]
+    adj <- vector("list", n_nodes)
+    for (r in seq_len(n_nodes)) {
+        pr <- parent_rows[r]
+        if (!is.na(pr) && pr != r) {
+            adj[[r]] <- c(adj[[r]], pr)
+            adj[[pr]] <- c(adj[[pr]], r)
+        }
+    }
+
+    ## A rooted binary tree's root is usually a degree-2 node that is an
+    ## artefact of rooting; re-rooting moves it to another edge. Contract it
+    ## out of the relaxation network (it becomes a point on the edge between
+    ## its two neighbours) so tree_and_leaf depends only on the unrooted tree.
+    contract_row <- NA_integer_
+    contract_a <- NA_integer_
+    contract_b <- NA_integer_
+    contract_t <- 0.5
+    if (!is.na(orig_root) && !df$isTip[orig_root] &&
+        length(adj[[orig_root]]) == 2L) {
+        contract_row <- orig_root
+        contract_a <- adj[[orig_root]][1L]
+        contract_b <- adj[[orig_root]][2L]
+        oa <- df[contract_row, c("x", "y")]
+        aa <- df[contract_a, c("x", "y")]
+        bb <- df[contract_b, c("x", "y")]
+        la <- sqrt(sum((oa - aa)^2))
+        lb <- sqrt(sum((oa - bb)^2))
+        if (is.finite(la + lb) && la + lb > 0) contract_t <- la / (la + lb)
+        adj[[contract_row]] <- integer(0)
+        adj[[contract_a]] <- setdiff(adj[[contract_a]], contract_row)
+        adj[[contract_b]] <- setdiff(adj[[contract_b]], contract_row)
+        adj[[contract_a]] <- c(adj[[contract_a]], contract_b)
+        adj[[contract_b]] <- c(adj[[contract_b]], contract_a)
+    }
+
+    visited <- rep.int(FALSE, n_nodes)
+    visited[root_row] <- TRUE
+    parent_of <- rep.int(NA_integer_, n_nodes)
+    queue <- root_row
+    head <- 1L
+    while (head <= length(queue)) {
+        v <- queue[head]
+        head <- head + 1L
+        for (u in adj[[v]]) {
+            if (!visited[u]) {
+                visited[u] <- TRUE
+                parent_of[u] <- v
+                queue <- c(queue, u)
+            }
+        }
+    }
+    edge_child_rows <- sort(setdiff(which(visited), root_row))
+    edge_parent_rows <- parent_of[edge_child_rows]
 
     target_edge_length <- sqrt(
         (df$x[edge_child_rows] - df$x[edge_parent_rows])^2 +
@@ -646,22 +880,10 @@ layoutTreeAndLeaf <- function(model,
     edge_length_by_row <- numeric(n_nodes)
     edge_length_by_row[edge_child_rows] <- target_edge_length
     depth <- rep(0, n_nodes)
-    if (length(edge_child_rows) > 0L) {
-        kids <- split(edge_child_rows,
-                      factor(parent_rows[edge_child_rows], levels = seq_len(n_nodes)))
-        queue <- integer(n_nodes)
-        queue[1] <- root_row
-        head <- 1L
-        tail <- 1L
-        while (head <= tail) {
-            p_row <- queue[head]
-            head <- head + 1L
-            ch <- kids[[p_row]]
-            if (length(ch)) {
-                depth[ch] <- depth[p_row] + edge_length_by_row[ch]
-                queue[(tail + 1L):(tail + length(ch))] <- ch
-                tail <- tail + length(ch)
-            }
+    if (length(queue) > 1L) {
+        for (k in 2:length(queue)) {
+            r <- queue[k]
+            depth[r] <- depth[parent_of[r]] + edge_length_by_row[r]
         }
     }
     max_depth <- max(depth, na.rm = TRUE)
@@ -682,6 +904,9 @@ layoutTreeAndLeaf <- function(model,
     mobility <- rep(0.18, n_nodes)
     mobility[tip_rows] <- 0.75 + 0.25 * depth_norm[tip_rows]
     mobility[root_row] <- 0
+    if (!is.na(contract_row)) mobility[contract_row] <- 0
+    is_star <- length(tip_rows) >= 4L &&
+        max(lengths(adj), 0L) >= length(tip_rows)
 
     list(
         node_ids = node_ids,
@@ -693,7 +918,12 @@ layoutTreeAndLeaf <- function(model,
         target_edge_length = target_edge_length,
         depth_norm = depth_norm,
         outward_dir = outward_dir,
-        mobility = mobility
+        mobility = mobility,
+        is_star = is_star,
+        contract_row = contract_row,
+        contract_a = contract_a,
+        contract_b = contract_b,
+        contract_t = contract_t
     )
 }
 
@@ -1055,6 +1285,7 @@ applyLayoutDaylight <- function(df, node_id, cache = NULL){
   arc
 }
 
+##' Clade geometry
 ##'
 ##' One call instead of three. Returns the left and right boundary angles of
 ##' the clade subtree, the largest distance from `node` to any node inside
@@ -1262,10 +1493,13 @@ getSubtreeUnrooted <- function(tree, node){
   # Check if root was found.
   if(length(root) == 0){
       ## Alternatively, root can self reference, eg node = 10, parent = 10
-      root <- df$node[df$parent == df$node]
-      ## root <- unlist(apply(df, 1, function(x){ if(x['node'] == x['parent']){ x['node'] } }))
+      root <- which(df$parent == df$node)
   }
-  return(root)
+  if (!length(root)) {
+      stop("Unable to determine the root node.", call. = FALSE)
+  }
+  ## getNodeEuclDistances() matches by node id, not by row position.
+  return(df$node[root[1L]])
 }
 
 
@@ -1290,7 +1524,7 @@ getNodes_by_postorder <- function(tree) {
 ##' starting root position. Used by code that recomputes horizontal placement
 ##' after changing the tree order.
 ##'
-##' @param x numeric vector indexed by node id; the first entry is overwritten
+##' @param x numeric vector indexed by node id; the `root` entry is overwritten
 ##'   with `start`.
 ##' @param root node id to start from.
 ##' @param parent parent node ids of the edge list.
@@ -1685,6 +1919,11 @@ getYcoord <- function(tr, step=1, tip.order = NULL) {
         tip.idx <- child[child <= Ntip]
         y[tip.idx] <- 1:Ntip * step
     } else {
+        if (length(tip.order) != Ntip ||
+            anyNA(match(tr$tip.label, tip.order))) {
+            stop("`tip.order` must be a permutation of the tree's tip labels.",
+                 call. = FALSE)
+        }
         tip.idx <- 1:Ntip
         y[tip.idx] <- match(tr$tip.label, tip.order) * step
     }
@@ -1836,13 +2075,19 @@ getYcoord_scale_category <- function(tr, df, yscale, yscale_mapping=NULL, ...) {
 add_angle_slanted <- function(res) {
     x <- res[["x"]]
     y <- res[["y"]]
-    dy <- (y - y[match(res$parent, res$node)]) / diff(range(y))
-    dx <- (x - x[match(res$parent, res$node)]) / diff(range(x))
-    theta <- atan(dy/dx)
+    ## Angles are geometric directions of the node-parent segment. Use numeric
+    ## coordinates because mrsd/as.Date = TRUE can leave x as a Date, and use
+    ## atan2() so unequal x/y scales and quadrant information are preserved.
+    x_num <- as.numeric(x)
+    y_num <- as.numeric(y)
+    pidx <- match(res$parent, res$node)
+    dx <- x_num - x_num[pidx]
+    dy <- y_num - y_num[pidx]
+    theta <- atan2(dy, dx)
     theta[is.na(theta)] <- 0 ## root node
-    res$angle <- theta/pi * 180
+    res$angle <- theta / pi * 180
 
-    branch.y <- (y[match(res$parent, res$node)] + y)/2
+    branch.y <- (y[pidx] + y) / 2
     idx <- is.na(branch.y)
     branch.y[idx] <- y[idx]
     res[, "branch.y"] <- branch.y
@@ -1854,11 +2099,12 @@ add_angle_slanted <- function(res) {
 ##'
 ##' Adds `branch` (the mid-point x), and for the unrooted layouts also
 ##' `branch.x` and `branch.y`, which place labels on the middle of a branch
-##' even when the branch is not axis-aligned.
+##' even when the branch is not axis-aligned. For the `"slanted"` layout,
+##' [tree_layout()] adds `branch.y` through `add_angle_slanted()`.
 ##'
 ##' @param res a node table with `node`, `parent`, `x` and `y` columns.
 ##' @param layout the layout name the coordinates came from; `branch.x` and
-##'   `branch.y` are only computed for the unrooted layouts.
+##'   `branch.y` are computed here only for the unrooted layouts.
 ##' @return the node table with the branch columns added.
 ##' @examples
 ##' tr <- ape::rtree(6)
@@ -1866,7 +2112,8 @@ add_angle_slanted <- function(res) {
 ##' calculate_branch_mid(d, layout = "equal_angle")
 ##' @export
 calculate_branch_mid <- function(res, layout) {
-    if (layout %in% c("equal_angle", "daylight", "ape", "tree_and_leaf")){
+    unrooted <- layout %in% .layout_names$unrooted || identical(layout, "unrooted")
+    if (unrooted) {
         res$branch.y <- with(res, (y[match(parent, node)] + y)/2)
         res$branch.y[is.na(res$branch.y)] <- 0
     }
@@ -1875,7 +2122,7 @@ calculate_branch_mid <- function(res, layout) {
         res$branch.length[is.na(res$branch.length)] <- 0
     }
     res$branch[is.na(res$branch)] <- 0
-    if (layout %in% c("equal_angle", "daylight", "ape", "tree_and_leaf")){
+    if (unrooted) {
         res$branch.x <- res$branch
     }
     return(res)
@@ -1941,9 +2188,27 @@ re_assign_ycoord_df <- function(df, currentNode) {
         frontier <- unlist(nxt, use.names = FALSE)
     }
 
-    reachable <- !is.na(match(node, currentNode))
+    ## currentNode marks the nodes whose values seed the upward fill. Only
+    ## those nodes and their ancestors may be changed; an empty `currentNode`
+    ## fills nothing.
+    reachable <- rep.int(FALSE, nrow(df))
+    seed <- match(currentNode, node)
+    seed <- seed[!is.na(seed)]
+    if (length(seed) > 0L) {
+        reachable[seed] <- TRUE
+        ord_depth <- order(depth, decreasing = TRUE, na.last = NA)
+        for (r in ord_depth) {
+            if (!reachable[r]) next
+            p <- parent[r]
+            if (!is.na(p) && p != node[r] &&
+                p >= 1L && p <= length(row_of)) {
+                pr <- row_of[p]
+                if (!is.na(pr)) reachable[pr] <- TRUE
+            }
+        }
+    }
     for (r in order(depth, decreasing = TRUE, na.last = NA)) {
-        if (is.na(y[r])) {
+        if (reachable[r] && is.na(y[r])) {
             k <- kids[[r]]
             k <- k[!is.na(y[k])]
             if (length(k) > 0L) {
@@ -1974,6 +2239,12 @@ layoutApe <- function(model, branch.length="branch.length") {
 	edge <- tree$edge
 	edge.length <- tree$edge.length
 	nb.sp <- ape::node.depth(tree)
+	max_depth <- max(ape::node.depth(tree, method = 2), na.rm = TRUE)
+	if (is.finite(max_depth) && max_depth > 2000) {
+		stop("layout 'ape' cannot lay out a tree with depth ", max_depth,
+		     ": ape::unrooted.xy() is recursive and overflows the R node stack. ",
+		     "Use layout = 'equal_angle' or 'daylight' instead.", call. = FALSE)
+	}
 
 	df <- node_table_from(model, tree) |>
 		mutate(isTip = ! .data$node %in% .data$parent)
@@ -2079,9 +2350,19 @@ edge2vec <- function(tr) {
   #tr$edge.length <- len[tr$edge[,2]]
 
   tip2parent <- tr$edge[match(seq_len(Ntip(tr)), tr$edge[,2]), 1]
+  H <- max(h$height)
+  parent_height <- h$height[match(tip2parent, nodes)]
   if (hang > 0){
-    tip.edge.len <- hang * max(h$height) - h$height[match(tip2parent, nodes)]
-    attr(tr,'tip.edge.len') <- tip.edge.len
+    tip.edge.len <- hang * H - parent_height
+    attr(tr, 'tip.edge.len') <- tip.edge.len
+  } else if (hang < 0) {
+    ## A negative hang makes the tips hang down from 0 (the natural tip row
+    ## after the x shift in adjust_hclust_tip_edge_len()).
+    attr(tr, 'tip.edge.len') <- rep(0, Ntip(tr))
+  } else {
+    ## hang = 0: zero-length tip edges instead of skipping the adjustment
+    ## altogether (which left tips at a different coordinate frame).
+    attr(tr, 'tip.edge.len') <- -parent_height
   }
   tr$edge.length <- tr$edge.length * 2
   return(tr)

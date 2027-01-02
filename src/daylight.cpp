@@ -29,6 +29,10 @@ List daylight_round_cpp(NumericVector x_in, NumericVector y_in,
                         NumericVector angle_in, IntegerVector node,
                         IntegerVector parent) {
     const int n = node.size();
+    if (x_in.size() != n || y_in.size() != n || angle_in.size() != n ||
+        parent.size() != n) {
+        stop("daylight_round_cpp: x, y, angle, node and parent must have the same length");
+    }
     NumericVector x = clone(x_in);
     NumericVector y = clone(y_in);
     NumericVector angle = clone(angle_in);
@@ -39,11 +43,33 @@ List daylight_round_cpp(NumericVector x_in, NumericVector y_in,
 
     int max_id = 0;
     for (int r = 0; r < n; ++r) {
-        if (node[r] != NA_INTEGER && node[r] > max_id) max_id = node[r];
-        if (parent[r] != NA_INTEGER && parent[r] > max_id) max_id = parent[r];
+        const int id = node[r];
+        if (id == NA_INTEGER || id <= 0) {
+            stop("daylight_round_cpp: `node` must contain positive, non-missing ids");
+        }
+        if (id > max_id) max_id = id;
+        const int p = parent[r];
+        if (p != NA_INTEGER) {
+            if (p <= 0) {
+                stop("daylight_round_cpp: `parent` must be a positive id or NA");
+            }
+            if (p > max_id) max_id = p;
+        }
     }
     std::vector<int> row_of_id(max_id + 1, -1);
-    for (int r = 0; r < n; ++r) row_of_id[node[r]] = r;
+    for (int r = 0; r < n; ++r) {
+        const int id = node[r];
+        if (row_of_id[id] != -1) {
+            stop("daylight_round_cpp: `node` ids must be unique");
+        }
+        row_of_id[id] = r;
+    }
+    for (int r = 0; r < n; ++r) {
+        const int p = parent[r];
+        if (p != NA_INTEGER && row_of_id[p] == -1) {
+            stop("daylight_round_cpp: `parent` refers to an unknown node id");
+        }
+    }
 
     std::vector<std::vector<int> > children(max_id + 1);
     for (int r = 0; r < n; ++r) {
@@ -297,8 +323,22 @@ List daylight_round_cpp(NumericVector x_in, NumericVector y_in,
                 x[rr] = cp * dx - sp * dy + px;
                 y[rr] = sp * dx + cp * dy + py;
             }
-            // The angle column is recomputed from x/y by calculate_angle() in
-            // tree_layout(); updating it inside every rotation was wasted work.
+            // Keep the angle column in step with the R reference (see
+            // .daylightRotatePoints): after rotating a subtree, recompute each
+            // tip angle from its parent in the new coordinates. tree_layout()
+            // later recomputes all angles through calculate_angle(), but direct
+            // layoutDaylight() calls must match the R path too.
+            for (int q = b_start; q < b_end; ++q) {
+                const int id = flat[q];
+                if (has_children[id]) continue;
+                const int rr = row_of_id[id];
+                const int pid = parent[rr];
+                if (pid == NA_INTEGER || pid == id) continue;
+                const int pr = row_of_id[pid];
+                const double theta =
+                    std::atan2(y[rr] - y[pr], x[rr] - x[pr]) / kPi;
+                angle[rr] = 180.0 * (theta < 0.0 ? 2.0 + theta : theta);
+            }
         }
         total_max += max_change;
     }

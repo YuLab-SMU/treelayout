@@ -44,8 +44,13 @@ Date2decimal <- function(x) {
     year <- format(x, "%Y")
     y <- x - as.Date(paste0(year, "-01-01"))
     year <- as.numeric(year)
-    ndate <- ifelse(year %% 4 == 0, 366, 365)
-    year + as.numeric(y)/ndate
+    year + as.numeric(y) / .days_in_year(year)
+}
+
+## Number of days in each calendar year, including the century rules
+## (1900 is not a leap year, 2000 is).
+.days_in_year <- function(year) {
+    ifelse((year %% 4 == 0 & year %% 100 != 0) | year %% 400 == 0, 366, 365)
 }
 
 ##' convert decimal format to Date, eg "2014.34" to "2014-05-05"
@@ -57,8 +62,9 @@ Date2decimal <- function(x) {
 ##' @export
 ##' @author Guangchuang Yu
 decimal2Date <- function(x) {
-    date <- as.Date(paste0(floor(x), "-01-01"))
-    date + as.numeric(sub("^\\d+", "0", x)) * 365
+    year <- floor(x)
+    date <- as.Date(paste0(year, "-01-01"))
+    date + round((x - year) * .days_in_year(year))
 }
 
 

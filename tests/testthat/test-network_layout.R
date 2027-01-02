@@ -458,3 +458,26 @@ test_that("canonical ids with a root other than Ntip+1 are remapped", {
     expect_equal(res$nodes$x[match(c(4L, 5L, 1L, 2L, 3L), res$nodes$node)],
                  c(0.5, 0.4, 0.7, 0.8, 1.1))
 })
+
+test_that("split direction is independent of split member order", {
+    net_skip()
+    nodes <- data.frame(node = 1:7, label = c("A", "B", "C", "D", "n5", "n6", "root"),
+                        isTip = c(TRUE, TRUE, TRUE, TRUE, FALSE, FALSE, FALSE))
+    edges <- data.frame(from = c(7L, 7L, 5L, 5L, 6L, 6L), to = c(5L, 6L, 1L, 2L, 3L, 4L),
+                        length = rep(1, 6), split_id = c(1L, 1L, 2L, 3L, 4L, 5L))
+    sp <- list(c(1L, 2L), c(1L), c(2L), c(3L), c(4L))
+    attr(sp, "cycle") <- 1:4
+    attr(sp, "weights") <- rep(1, 5)
+    net <- tidytree::tidynetwork(nodes, edges, type = "split",
+                                 rooted = FALSE, directed = FALSE, splits = sp)
+    sp2 <- sp
+    sp2[[1]] <- c(2L, 1L)
+    attr(sp2, "cycle") <- 1:4
+    attr(sp2, "weights") <- rep(1, 5)
+    net2 <- net
+    net2$splits <- sp2
+    a <- network_layout(net)
+    b <- network_layout(net2)
+    expect_equal(a$nodes$x, b$nodes$x)
+    expect_equal(a$nodes$y, b$nodes$y)
+})

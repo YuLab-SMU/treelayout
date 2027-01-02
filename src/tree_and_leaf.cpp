@@ -130,8 +130,14 @@ struct QuadTree {
             const double angle =
                 std::fmod(((double)tid[i] + (double)tid[j]) * 0.618033988749895,
                           1.0) * 2.0 * kPi;
-            dx = std::cos(angle);
-            dy = std::sin(angle);
+            // In the pairwise exact loop the fallback vector points from the
+            // lower tip index to the higher one, so the force is antisymmetric.
+            // Here query() is called once per tip with i as the queried tip:
+            // flip the vector when i is the higher index to keep Newton's
+            // third law (and bit-for-bit agreement with theta <= 0).
+            const double sgn = (i < j) ? 1.0 : -1.0;
+            dx = sgn * std::cos(angle);
+            dy = sgn * std::sin(angle);
             dist2 = dx * dx + dy * dy;
         }
         const double dist = std::sqrt(dist2);
@@ -144,13 +150,18 @@ struct QuadTree {
     void query(int i, int ni, double leaf_force, double theta,
                double& ax, double& ay) const {
         const BHNode& nd = nodes[ni];
-        if (nd.child[0] < 0) {
-            const int cnt = nd.end - nd.start;
-            // shortcut: a leaf above leaf_cap is a depth-capped cluster of
-            // coincident points; its exact pair sum is O(cnt^2), so approximate
-            // it as zero (they separate on the first step through the edge and
-            // outward forces). Upgrade if coincident clusters need exact forces.
-            if (cnt > 64) return;
+        // An internal node can have fewer than four children: an empty child
+        // slot is also -1, so checking child[0] alone misclassifies e.g. a
+        // node with only the SW quadrant empty as a leaf and drops the forces
+        // from all of its remaining children.
+        const bool leaf = nd.child[0] < 0 && nd.child[1] < 0 &&
+                          nd.child[2] < 0 && nd.child[3] < 0;
+        if (leaf) {
+            // A leaf above leaf_cap is a depth-capped cluster of coincident
+            // points. Its pairwise repulsion must not be dropped: with zero
+            // length edges every tip starts at the same point, so this is the
+            // only force separating them. Keep the exact, deterministic pair
+            // sum just like the theta <= 0 path.
             for (int k = nd.start; k < nd.end; ++k) {
                 const int j = ids[k];
                 if (j != i) exact_pair(i, j, leaf_force, ax, ay);

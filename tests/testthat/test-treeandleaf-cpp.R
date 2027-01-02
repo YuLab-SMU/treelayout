@@ -44,24 +44,26 @@ test_that("compiled relaxation agrees on extreme shapes", {
     }
 })
 
-test_that("compiled relaxation keeps the root pinned", {
-    ## the R loop writes initial_positions[root] back every iteration; the C++
-    ## port must do the same or the whole layout drifts. The pinned point is
-    ## the *seed* layout's root position -- tree_and_leaf starts from daylight,
-    ## not equal_angle, so the root is not at the origin.
+test_that("compiled relaxation keeps the pinned node fixed", {
+    ## tree_and_leaf pins a canonical tip chosen by .treeAndLeafBuildCache()
+    ## (not the arbitrary root of the input tree), and writes its initial
+    ## coordinate back every iteration. The C++ port must do the same.
     set.seed(3)
     tr <- ape::rtree(40)
     old <- getOption("treelayout.daylight_cpp")
     on.exit(options(treelayout.daylight_cpp = old), add = TRUE)
 
-    seed <- suppressWarnings(tree_layout(tr, layout = "daylight"))
-    root <- seed$node[seed$node == seed$parent][1]
+    seed <- suppressWarnings(treelayout:::.layout_unrooted_equal_angle(
+        treelayout:::layoutEqualAngle(tr, "branch.length")))
+    cache <- treelayout:::.treeAndLeafBuildCache(seed)
+    root_row <- cache$root_row
 
     options(treelayout.daylight_cpp = TRUE)
-    d <- suppressWarnings(tree_layout(tr, layout = "tree_and_leaf", initial_layout = "daylight"))
+    d <- suppressWarnings(tree_layout(tr, layout = "tree_and_leaf"))
+    node <- seed$node[root_row]
 
-    expect_equal(d$x[d$node == root], seed$x[seed$node == root], tolerance = 1e-12)
-    expect_equal(d$y[d$node == root], seed$y[seed$node == root], tolerance = 1e-12)
+    expect_equal(d$x[d$node == node], seed$x[root_row], tolerance = 1e-12)
+    expect_equal(d$y[d$node == node], seed$y[root_row], tolerance = 1e-12)
 })
 
 test_that("compiled relaxation is deterministic", {
